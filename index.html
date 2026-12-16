@@ -17,7 +17,7 @@
       --cream: #EEE1C6;
       --cream-soft: rgba(238, 225, 198, 0.14);
       --lakes-blue: #0077C0;
-      --lakes-blue-bright: #2EA3F2;
+      --lakes-blue-bright: #38BDF8;
       --lakes-glow: rgba(0, 119, 192, 0.45);
       --text: #F5EFE2;
       --muted: #8FA899;
@@ -37,7 +37,7 @@
 
     /* Header */
     header {
-      background: rgba(5, 17, 10, 0.9);
+      background: rgba(5, 17, 10, 0.92);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       border-bottom: 1px solid var(--border);
@@ -114,12 +114,38 @@
     .pill:hover { color: var(--cream); }
     .pill.active { background: var(--cream); color: #05110A; border-color: var(--cream); font-weight: 800; }
 
+    /* Live Music Sub-Genre Bar */
+    .genre-pills {
+      display: none;
+      gap: 6px;
+      overflow-x: auto;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(30, 71, 48, 0.65);
+      scrollbar-width: none;
+    }
+    .genre-pills::-webkit-scrollbar { display: none; }
+    .genre-pill {
+      border: 1px solid rgba(0, 119, 192, 0.45);
+      background: rgba(0, 119, 192, 0.12);
+      color: #93c5fd;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+    .genre-pill:hover { color: #fff; border-color: var(--lakes-blue-bright); }
+    .genre-pill.active { background: var(--lakes-blue); color: #fff; border-color: var(--lakes-blue-bright); box-shadow: 0 0 10px var(--lakes-glow); }
+
     /* Desktop Split Layout */
     .layout { display: grid; grid-template-columns: 1fr 440px; gap: 20px; padding: 16px 16px 80px; align-items: start; }
     .map-panel {
       position: sticky;
-      top: 152px;
-      height: calc(100vh - 172px);
+      top: 165px;
+      height: calc(100vh - 185px);
       border-radius: 16px;
       overflow: hidden;
       border: 1px solid var(--border);
@@ -216,6 +242,7 @@
       font-size: 0.7rem; font-weight: 700; padding: 3px 8px; border-radius: 999px;
       background: var(--surface-2); color: var(--cream); border: 1px solid var(--border);
     }
+    .badge.genre { background: rgba(0, 119, 192, 0.22); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.35); }
     .badge.verified { background: rgba(0, 122, 51, 0.28); color: #6ee7b7; border-color: rgba(110, 231, 183, 0.3); }
     .badge.community { background: rgba(238, 225, 198, 0.08); color: var(--muted); border-color: transparent; }
     .badge.attraction { background: rgba(0, 119, 192, 0.25); color: #7dd3fc; border-color: rgba(125, 211, 252, 0.3); }
@@ -297,7 +324,7 @@
   </style>
 </head>
 <body>
-  <header>
+  <header id="site-header">
     <div class="container">
       <div class="top-row">
         <div class="brand">
@@ -318,17 +345,18 @@
           <button class="nav-btn" data-view="attractions">Spots</button>
         </nav>
         <div class="search-wrap" id="search-wrap">
-          <input id="search" type="search" placeholder="Search music, workshops, venues..." />
+          <input id="search" type="search" placeholder="Search music, sports, yoga, venues..." />
         </div>
       </div>
 
       <div class="pills" id="pills"></div>
+      <div class="genre-pills" id="genre-pills"></div>
     </div>
   </header>
 
   <div class="container layout">
     <main id="main-content"><div class="status">Loading Milwaukee events...</div></main>
-    <aside class="map-panel"><div id="map"></div></aside>
+    <aside class="map-panel" id="map-panel"><div id="map"></div></aside>
   </div>
 
   <button id="mobile-view-toggle">🗺️ Map</button>
@@ -340,8 +368,11 @@
     const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_S-TWDp2uZm5B_VB_rHezGw_xv4Cpdrb";
     // ------------------------------------------------------------------------
 
-    const CATEGORIES = ["All", "Workshops", "Live Music", "Arts & Culture", "Pop-Ups", "Food & Drink", "Kids & Family", "Other"];
+    const CATEGORIES = ["All", "Sports & Wellness", "Live Music", "Workshops", "Arts & Culture", "Pop-Ups", "Food & Drink", "Kids & Family", "Other"];
+    const MUSIC_GENRES = ["All Genres", "Rock & Indie", "Hip-Hop & R&B", "Electronic & DJ", "Jazz & Blues", "Folk & Country", "Metal & Punk", "Classical & Acoustic", "Other"];
+
     const ATTRACTIONS = [
+      { title: "Pettit National Ice Center", neighborhood: "West Side", hours: "Daily public skating & indoor run/walk track", price: "Paid admission", summary: "Olympic-sized indoor ice oval for public skating, pickup hockey, and year-round indoor running track.", url: "https://www.thepettit.com/public-skating/", lat: 43.0309, lng: -88.0172, isAttraction: true },
       { title: "Mitchell Park Conservatory (The Domes)", neighborhood: "Clarke Square", hours: "Wed–Fri 9am–5pm • Sat–Sun 9am–4pm", price: "$9 Adults", summary: "Three glass domes featuring Desert, Tropical, and Seasonal Floral shows.", url: "https://county.milwaukee.gov/EN/Parks/Explore/The-Domes", lat: 43.0268, lng: -87.9462, isAttraction: true },
       { title: "Milwaukee Art Museum", neighborhood: "Lakefront", hours: "Wed–Sun 10am–5pm (Thu to 8pm)", price: "Free 1st Thu/month", summary: "Calatrava-designed lakefront museum with 30,000+ artworks.", url: "https://mam.org/visit/", lat: 43.0401, lng: -87.8971, isAttraction: true },
       { title: "Milwaukee Public Market", neighborhood: "Historic Third Ward", hours: "Mon–Sat 10am–8pm • Sun 10am–6pm", price: "Free to enter", summary: "Indoor food hall with local Wisconsin vendors, seafood, bakeries, and classes.", url: "https://milwaukeepublicmarket.org/", lat: 43.0342, lng: -87.9082, isAttraction: true },
@@ -354,9 +385,12 @@
       { title: "Pabst Mansion", neighborhood: "Near West Side", hours: "Thu–Mon 10am–4pm", price: "Paid tours", summary: "1892 Flemish Renaissance Revival mansion built by Captain Frederick Pabst.", url: "https://www.pabstmansion.com/", lat: 43.0389, lng: -87.9383, isAttraction: true }
     ];
 
-    let allEvents = [], activeView = "today", activeCategory = "All", searchQuery = "";
+    let allEvents = [], activeView = "today", activeCategory = "All", activeGenre = "All Genres", searchQuery = "";
+    const headerEl = document.getElementById("site-header");
+    const mapPanel = document.getElementById("map-panel");
     const mainEl = document.getElementById("main-content");
     const pillsEl = document.getElementById("pills");
+    const genrePillsEl = document.getElementById("genre-pills");
     const countEl = document.getElementById("count");
     const searchEl = document.getElementById("search");
     const searchWrap = document.getElementById("search-wrap");
@@ -364,7 +398,7 @@
     const mobileToggle = document.getElementById("mobile-view-toggle");
     const navButtons = document.querySelectorAll(".nav-btn");
 
-    // Esri Dark Gray Canvas + Street Labels (Free, no API key, works on file://)
+    // Esri Dark Gray Canvas + Street Labels (Free, no API key)
     const map = L.map("map").setView([43.0389, -87.9065], 12);
     L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
       maxZoom: 16,
@@ -377,9 +411,20 @@
     const markersLayer = L.layerGroup().addTo(map);
     const markerById = {};
 
+    function syncMapTop() {
+      if (window.innerWidth <= 960) {
+        mapPanel.style.top = headerEl.offsetHeight + "px";
+      } else {
+        mapPanel.style.top = (headerEl.offsetHeight + 16) + "px";
+        mapPanel.style.height = `calc(100vh - ${headerEl.offsetHeight + 36}px)`;
+      }
+    }
+    window.addEventListener("resize", syncMapTop);
+
     function setMobileMapOpen(open) {
       document.body.classList.toggle("mobile-map-open", open);
       mobileToggle.textContent = open ? "📋 List" : "🗺️ Map";
+      syncMapTop();
       if (open) setTimeout(() => map.invalidateSize(), 60);
     }
 
@@ -389,6 +434,7 @@
 
     searchToggle.onclick = () => {
       searchWrap.classList.toggle("open");
+      syncMapTop();
       if (searchWrap.classList.contains("open")) searchEl.focus();
     };
 
@@ -520,6 +566,10 @@
       else if (isTodayEvent(ev)) dayTag = `<span class="badge today-tag">Today</span>`;
       else if (isTomorrowEvent(ev)) dayTag = `<span class="badge tomorrow">Tomorrow</span>`;
 
+      const genreTag = ev.category === "Live Music" && ev.music_genre
+        ? `<span class="badge genre">${esc(ev.music_genre)}</span>`
+        : "";
+
       const mediaHtml = ev.image_url
         ? `<div class="card-media"><img class="card-thumb" src="${esc(ev.image_url)}" alt="" loading="lazy" onerror="this.parentElement.remove()" /></div>`
         : "";
@@ -533,6 +583,7 @@
         <div class="card-body">
           <div class="badges">
             <span class="badge">${esc(ev.category || "Other")}</span>
+            ${genreTag}
             ${trustTag}
             ${dayTag}
             <span class="price">${esc(ev.price || "Check link")}</span>
@@ -581,9 +632,28 @@
         const btn = document.createElement("button");
         btn.className = "pill" + (cat === activeCategory ? " active" : "");
         btn.textContent = cat;
-        btn.onclick = () => { activeCategory = cat; renderPills(); renderView(); };
+        btn.onclick = () => {
+          activeCategory = cat;
+          if (cat !== "Live Music") activeGenre = "All Genres";
+          renderPills();
+          renderView();
+        };
         pillsEl.appendChild(btn);
       });
+
+      const showGenres = activeView !== "attractions" && activeCategory === "Live Music";
+      genrePillsEl.style.display = showGenres ? "flex" : "none";
+      genrePillsEl.innerHTML = "";
+      if (showGenres) {
+        MUSIC_GENRES.forEach(g => {
+          const btn = document.createElement("button");
+          btn.className = "genre-pill" + (g === activeGenre ? " active" : "");
+          btn.textContent = g;
+          btn.onclick = () => { activeGenre = g; renderPills(); renderView(); };
+          genrePillsEl.appendChild(btn);
+        });
+      }
+      syncMapTop();
     }
 
     function matchesSearch(text) {
@@ -596,10 +666,15 @@
 
     function renderView() {
       mainEl.innerHTML = "";
-      const filterEvents = list => sortActiveFirst(list.filter(ev =>
-        (activeCategory === "All" || (ev.category || "Other") === activeCategory) &&
-        matchesSearch(`${ev.title || ""} ${ev.venue || ""} ${ev.summary || ""} ${ev.date_text || ""}`)
-      ));
+      const filterEvents = list => sortActiveFirst(list.filter(ev => {
+        const cat = ev.category || "Other";
+        if (activeCategory !== "All" && cat !== activeCategory) return false;
+        if (activeCategory === "Live Music" && activeGenre !== "All Genres") {
+          const g = ev.music_genre || "Other";
+          if (g !== activeGenre) return false;
+        }
+        return matchesSearch(`${ev.title || ""} ${ev.venue || ""} ${ev.summary || ""} ${ev.date_text || ""} ${ev.music_genre || ""}`);
+      }));
       const filterAtts = () => ATTRACTIONS.filter(a => matchesSearch(`${a.title} ${a.neighborhood} ${a.summary}`));
 
       if (activeView === "attractions") {
@@ -625,7 +700,7 @@
           todayEvents.forEach(ev => g1.appendChild(buildEventCard(ev)));
           mainEl.appendChild(g1);
         } else {
-          mainEl.innerHTML += `<div class="status">No dated events matched today in this category.</div>`;
+          mainEl.innerHTML += `<div class="status">No dated events matched today in this filter.</div>`;
         }
 
         const hTomorrow = document.createElement("div"); hTomorrow.className = "section-heading"; hTomorrow.textContent = "Tomorrow";
@@ -635,7 +710,7 @@
           tomorrowEvents.forEach(ev => gTom.appendChild(buildEventCard(ev)));
           mainEl.appendChild(gTom);
         } else {
-          mainEl.innerHTML += `<div class="status">No dated events matched tomorrow in this category.</div>`;
+          mainEl.innerHTML += `<div class="status">No dated events matched tomorrow in this filter.</div>`;
         }
 
         const h2 = document.createElement("div"); h2.className = "section-heading"; h2.textContent = "Attractions to Visit Today";
@@ -682,8 +757,11 @@
       btn.onclick = () => {
         navButtons.forEach(b => b.classList.remove("active"));
         btn.classList.add("active");
-        activeView = btn.dataset.view; activeCategory = "All";
-        renderPills(); renderView();
+        activeView = btn.dataset.view;
+        activeCategory = "All";
+        activeGenre = "All Genres";
+        renderPills();
+        renderView();
       };
     });
     searchEl.addEventListener("input", e => { searchQuery = e.target.value; renderView(); });
