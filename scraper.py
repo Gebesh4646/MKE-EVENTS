@@ -200,4 +200,301 @@ def scrape_mpl_rss() -> int:
     payload = base64.b64encode(json.dumps({
         "feedType": "rss",
         "filters": {"location": ["all"], "ages": ["all"], "types": ["all"], "tags": [], "term": "", "days": 14},
-    }).encode("utf-8")).decode("
+    }).encode("utf-8")).decode("utf-8")
+    try:
+        r = requests.get(f"https://mpl.libnet.info/feeds?data={payload}", headers=UA, timeout=25)
+        root = ET.fromstring(r.text)
+        raw_items = []
+        for item in root.findall(".//item")[:35]:
+            title = (item.findtext("title") or "").strip()
+            link = (item.findtext("link") or "").strip()
+            desc = " ".join(re.sub(r"<[^>]+>", " ", item.findtext("description") or "").split())[:500]
+            if title and "/event/" in link:
+                raw_items.append({"title": title, "direct_url": link, "details": desc})
+        if not raw_items:
+            return 0
+        prompt = f"""
+Today's date is {TODAY_ISO}.
+Convert these Milwaukee Public Library RSS items into structured events.
+- Copy `direct_url` EXACTLY into `source_url`. NEVER use `mpl.libnet.info/events`.
+- Set `venue` to the exact MPL branch name (e.g. 'Central Library', 'Bay View Branch', 'East Branch', etc.).
+- Set `price` to 'Free'. Skip canceled events or dates before {TODAY_ISO}.
+
+RSS ITEMS:
+{json.dumps(raw_items, indent=1)}
+"""
+        events = [e for e in extract_with_retry(prompt) if "/event/" in (e.get("source_url") or "")]
+        saved = upsert_to_supabase(events, "Milwaukee Public Library", 1)
+        print(f"   RSS Found {len(raw_items)} -> Saved {saved} rows.")
+        return saved
+    except Exception as e:
+        print(f"   MPL RSS error: {e}")
+        return 0
+
+
+def scrape_all_sources():
+    total = scrape_mpl_rss()
+    for name, tier, url in SOURCES:
+        print(f"\n--- {name} (Tier {tier}) ---")
+        try:
+            r = requests.get(f"https://r.jina.ai/{url}", headers={"X-With-Links-Summary": "true"}, timeout=35)
+            if r.status_code != 200 or len(r.text) < 400:
+                print(f"   Skipped (status {r.status_code}, {len(r.text)} chars).")
+                continue
+            text = r.text
+            if len(text) > 35000:
+                text = text[:25000] + "\n...\n" + text[-10000:]
+            prompt = f"""
+Today's date is {TODAY_ISO}.
+Extract up to 20 upcoming Greater Milwaukee / SE Wisconsin events, games, classes, walks, hikes, bike rides, roller/ice skates, kite festivals, or workshops from the markdown below.
+Skip canceled events, past events (before {TODAY_ISO}), navigation menus, and events outside Greater Milwaukee / SE Wisconsin.
+
+CRITICAL RULES:
+- `event_date`: Strict YYYY-MM-DD start date (infer year from {TODAY_ISO}; if multi-day range already underway today, use {TODAY_ISO}; null if recurring/undated).
+- `category`: Use 'Sports & Wellness' for yoga, cycling, skating, basketball, pickleball, volleyball, running, walking, hiking, kite flying, fitness, or rec sports. Use 'Live Music' for concerts/gigs/DJs.
+- `music_genre`: ONLY if category is 'Live Music', pick one of: {', '.join(GENRES)}. Otherwise null.
+- `price`: Return 'Free' ONLY if entry/admission is explicitly free.
+- `source_url`: Exact direct URL for that event from markdown links or Links Summary. Convert relative paths using "{url}".
+
+PAGE MARKDOWN:
+{text}
+"""
+            events = extract_with_retry(prompt)
+            saved = upsert_to_supabase(events, name, tier)
+            total += saved
+            print(f"   Found {len(events)} -> Updated {saved} rows.")
+        except Exception as e:
+            print(f"   Error on {name}: {e}")
+        time.sleep(3)
+    print(f"\nSCRAPE DONE! Saved/updated {total} rows.")
+
+
+def cleanup_and_deduplicate():
+    print("\n--- Cleaning expired events & duplicates ---")
+    requests.delete(
+        f"{SUPABASE_URL}/rest/v1/events?event_date=lt.{CUTOFF_ISO}",
+        headers=sb_headers(),
+        timeout=20,
+    )
+    rows = requests.get(
+        f"{SUPABASE_URL}/rest/v1/events?select=id,title,event_date,lat,image_url,trust_tier"
+        f"&or=(event_date.gte.{TODAY_ISO},event_date.is.null)&limit=1000",
+        headers=sb_headers(),
+        timeout=25,
+    ).json()
+    groups = {}
+    for r in rows:
+        k = ((r.get("title") or "").strip().lower(), r.get("event_date") or "")
+        groups.setdefault(k, []).append(r)
+
+    removed = 0
+    for g in groups.values():
+        if len(g) <= 1:
+            continue
+        g.sort(key=lambda r: (r.get("lat") is None, r.get("image_url") is None, r.get("trust_tier") or 9))
+        for dup in g[1:]:
+            res = requests.delete(f"{SUPABASE_URL}/rest/v1/events?id=eq.{dup['id']}", headers=sb_headers(), timeout=15)
+            if res.status_code in (200, 204):
+                removed += 1
+    print(f"Removed {removed} duplicate rows (and expired rows before {CUTOFF_ISO}).")
+
+
+def match_mpl_branch(venue_str: str) -> Optional[str]:
+    low = (venue_str or "").lower()
+    if "library" in low or "branch" in low or "mpl" in low:
+        for key, addr in MPL_BRANCH_ADDRESSES.items():
+            if key in low:
+                return addr
+    return None
+
+
+def get_image_and_text(url):
+    if not url or any(s in url.lower() for s in SOCIAL) or url.rstrip("/").endswith("mpl.libnet.info/events"):
+        return None, ""
+    try:
+        r = requests.get(url, headers=UA, timeout=12)
+        if r.status_code != 200 or "text/html" not in r.headers.get("Content-Type", ""):
+            return None, ""
+        soup = BeautifulSoup(r.text, "html.parser")
+        img = None
+        for attr, val in [("property", "og:image"), ("name", "twitter:image"), ("property", "og:image:url")]:
+            tag = soup.find("meta", attrs={attr: val})
+            if tag and tag.get("content"):
+                img = urljoin(url, tag["content"].strip())
+                break
+        for bad in soup(["script", "style", "nav", "footer", "header"]):
+            bad.decompose()
+        text = " ".join(soup.get_text(" ", strip=True).split())[:9000]
+        return img, text
+    except Exception:
+        return None, ""
+
+
+def extract_details(title, current_venue, page_text):
+    if not page_text:
+        return {}
+    prompt = f"""Event: {title}
+Current venue label: {current_venue}
+
+Extract from the page text below:
+1. `price`: 'Free' ONLY if entry is explicitly free; otherwise exact price or 'Check link'.
+2. `venue_name`: Specific building/venue/library branch name if clearer than '{current_venue}'.
+3. `street_address`: Exact street address of the EVENT VENUE in SE Wisconsin. NEVER return '648 N Plankinton Ave'. Return null if not found.
+
+TEXT: {page_text}"""
+    for model_name in ("gemini-3.5-flash-lite", "gemini-2.5-flash"):
+        try:
+            resp = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=PageDetails),
+            )
+            return json.loads(resp.text)
+        except Exception as e:
+            if "503" in str(e) or "429" in str(e):
+                time.sleep(5)
+                continue
+            return {}
+    return {}
+
+
+addr_cache, geo_cache = {}, {}
+
+
+def search_mke_address(venue):
+    if not venue or venue.lower().strip() in ("milwaukee", "milwaukee, wi", "various locations", "tbd") or is_bad_addr(venue):
+        return None
+    key = venue.lower().strip()
+    if key in addr_cache:
+        return addr_cache[key]
+    found = None
+    for model_name in ("gemini-3.5-flash-lite", "gemini-2.5-flash"):
+        try:
+            resp = client.models.generate_content(
+                model=model_name,
+                contents=(
+                    f"Find the exact street address in Southeastern Wisconsin (Milwaukee/Waukesha/Ozaukee/Racine area) for: {venue}. "
+                    "Reply with ONLY the single-line street address. If not a real physical location, reply NONE."
+                ),
+                config=types.GenerateContentConfig(
+                    tools=[types.Tool(google_search=types.GoogleSearch())],
+                    temperature=0.0,
+                ),
+            )
+            ans = (resp.text or "").strip().splitlines()[0].strip(" .\"'")
+            if ans and "NONE" not in ans.upper() and re.search(r"\d+", ans) and not is_bad_addr(ans):
+                found = ans
+            break
+        except Exception as e:
+            if "503" in str(e) or "429" in str(e):
+                time.sleep(5)
+                continue
+            break
+    addr_cache[key] = found
+    return found
+
+
+def geocode_mke(query_str):
+    if not query_str or query_str.lower().strip() in ("milwaukee", "milwaukee, wi", "various locations", "tbd") or is_bad_addr(query_str):
+        return None, None
+    key = query_str.lower().strip()
+    if key in geo_cache:
+        return geo_cache[key]
+    q = query_str if ("wi" in key or "milwaukee" in key) else f"{query_str}, Milwaukee, WI"
+    coords = (None, None)
+
+    try:
+        time.sleep(1.05)
+        r = requests.get(
+            "https://nominatim.openstreetmap.org/search",
+            params={"q": q, "format": "json", "limit": 1, "viewbox": "-88.65,43.45,-87.65,42.65", "bounded": 1},
+            headers=UA,
+            timeout=10,
+        )
+        data = r.json()
+        if data:
+            coords = (float(data[0]["lat"]), float(data[0]["lon"]))
+    except Exception:
+        pass
+
+    if not coords[0]:
+        try:
+            time.sleep(0.4)
+            r = requests.get(
+                "https://photon.komoot.io/api/",
+                params={"q": q, "limit": 1, "bbox": "-88.65,42.65,-87.65,43.45"},
+                headers=UA,
+                timeout=10,
+            )
+            feats = r.json().get("features", [])
+            if feats:
+                lon, lat = feats[0]["geometry"]["coordinates"]
+                coords = (float(lat), float(lon))
+        except Exception:
+            pass
+
+    geo_cache[key] = coords
+    return coords
+
+
+def enrich_and_pin():
+    print("\n--- Enriching posters & pinning venues ---")
+    rows = requests.get(
+        f"{SUPABASE_URL}/rest/v1/events?select=id,title,venue,price,source_url,image_url,lat,event_date"
+        f"&or=(event_date.gte.{TODAY_ISO},event_date.is.null)&order=event_date.asc.nullslast&limit=1000",
+        headers=sb_headers(),
+        timeout=25,
+    ).json()
+
+    unpinned = [r for r in rows if r.get("lat") is None]
+    missing_img = [r for r in rows if r.get("lat") is not None and r.get("image_url") is None]
+    todo = (unpinned + missing_img)[:MAX_ENRICH_PER_RUN]
+    print(f"Upcoming: {len(rows)} | Unpinned: {len(unpinned)} | Processing batch of {len(todo)}...")
+
+    updated = 0
+    for row in todo:
+        patch = {}
+        img, text = get_image_and_text(row.get("source_url"))
+        if img and not row.get("image_url"):
+            patch["image_url"] = img
+
+        info = extract_details(row["title"], row.get("venue", ""), text) if text else {}
+        if info.get("price") and info["price"] != row.get("price"):
+            patch["price"] = info["price"]
+
+        vname = (info.get("venue_name") or "").strip()
+        target_venue = vname or row.get("venue") or ""
+        raw_addr = match_mpl_branch(target_venue) or (info.get("street_address") or "").strip()
+        addr = "" if is_bad_addr(raw_addr) else raw_addr
+
+        if row.get("lat") is None:
+            lat, lng = geocode_mke(addr) if addr else (None, None)
+            if not lat:
+                lat, lng = geocode_mke(target_venue)
+            if not lat:
+                searched_addr = search_mke_address(target_venue)
+                if searched_addr:
+                    addr = searched_addr
+                    lat, lng = geocode_mke(addr)
+            if lat and lng:
+                patch["lat"], patch["lng"] = lat, lng
+
+        if addr and not is_bad_addr(addr):
+            clean_v = vname or (row.get("venue") or "").split("—")[0].strip()
+            patch["venue"] = f"{clean_v} — {addr}" if clean_v and clean_v.lower() not in addr.lower() else addr
+
+        if patch:
+            res = requests.patch(f"{SUPABASE_URL}/rest/v1/events?id=eq.{row['id']}", headers=sb_headers(), json=patch, timeout=15)
+            if res.status_code in (200, 204):
+                updated += 1
+                status = "PINNED" if "lat" in patch else ("ALREADY-PINNED" if row.get("lat") is not None else "no-pin")
+                print(f"  OK [{status}]: {row['title'][:30]:30} | {addr or target_venue[:35]}")
+
+    print(f"\nENRICH DONE! Updated {updated} events.")
+
+
+if __name__ == "__main__":
+    print(f"=== MKE Events Daily Run ({TODAY_ISO}) ===")
+    scrape_all_sources()
+    cleanup_and_deduplicate()
+    enrich_and_pin()
