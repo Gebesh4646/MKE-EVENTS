@@ -3,6 +3,7 @@ name: Daily MKE Events Scraper
 on:
   schedule:
     - cron: "23 12 * * *"
+    - cron: "17 22 * * *"
   workflow_dispatch:
 
 permissions:
