@@ -32,6 +32,20 @@ UA = {"User-Agent": "MKE-Events-Discovery/1.0 (local-milwaukee-calendar)"}
 
 client = genai.Client(api_key=GEMINI_API_KEY)
 
+
+class DailyQuotaExhausted(Exception):
+    pass
+
+
+def is_daily_quota_error(err: Exception) -> bool:
+    msg = str(err).lower()
+    return (
+        "requests per day" in msg
+        or "perday" in msg
+        or ("quota exceeded" in msg and "free_tier" in msg)
+    )
+
+
 GENRES = [
     "Rock & Indie", "Hip-Hop & R&B", "Electronic & DJ",
     "Jazz & Blues", "Folk & Country", "Metal & Punk",
@@ -147,6 +161,8 @@ def extract_with_retry(prompt: str, retries: int = 4):
                 )
                 return json.loads(ai_resp.text).get("events", [])
             except Exception as e:
+                if is_daily_quota_error(e):
+                    raise DailyQuotaExhausted(str(e))
                 is_transient = "503" in str(e) or "429" in str(e)
                 if is_transient and attempt < retries:
                     wait = 8 * attempt
@@ -227,6 +243,8 @@ RSS ITEMS:
         saved = upsert_to_supabase(events, "Milwaukee Public Library", 1)
         print(f"   RSS Found {len(raw_items)} -> Saved {saved} rows.")
         return saved
+    except DailyQuotaExhausted:
+        raise
     except Exception as e:
         print(f"   MPL RSS error: {e}")
         return 0
@@ -263,6 +281,8 @@ PAGE MARKDOWN:
             saved = upsert_to_supabase(events, name, tier)
             total += saved
             print(f"   Found {len(events)} -> Updated {saved} rows.")
+        except DailyQuotaExhausted:
+            raise
         except Exception as e:
             print(f"   Error on {name}: {e}")
         time.sleep(3)
@@ -351,6 +371,8 @@ TEXT: {page_text}"""
             )
             return json.loads(resp.text)
         except Exception as e:
+            if is_daily_quota_error(e):
+                raise DailyQuotaExhausted(str(e))
             if "503" in str(e) or "429" in str(e):
                 time.sleep(5)
                 continue
@@ -386,6 +408,8 @@ def search_mke_address(venue):
                 found = ans
             break
         except Exception as e:
+            if is_daily_quota_error(e):
+                raise DailyQuotaExhausted(str(e))
             if "503" in str(e) or "429" in str(e):
                 time.sleep(5)
                 continue
@@ -495,6 +519,19 @@ def enrich_and_pin():
 
 if __name__ == "__main__":
     print(f"=== MKE Events Daily Run ({TODAY_ISO}) ===")
-    scrape_all_sources()
+    quota_hit = False
+    try:
+        scrape_all_sources()
+    except DailyQuotaExhausted:
+        quota_hit = True
+        print("\nSTOPPED SCRAPE EARLY: Gemini daily quota exhausted.")
+
     cleanup_and_deduplicate()
-    enrich_and_pin()
+
+    if quota_hit:
+        print("Skipping enrichment until Gemini daily quota resets at 2:00 AM CST.")
+    else:
+        try:
+            enrich_and_pin()
+        except DailyQuotaExhausted:
+            print("\nSTOPPED ENRICHMENT EARLY: Gemini daily quota exhausted. Progress so far is saved.")
