@@ -2,7 +2,7 @@ name: Daily MKE Events Scraper
 
 on:
   schedule:
-    - cron: "0 12 * * *"
+    - cron: "23 12 * * *"
   workflow_dispatch:
 
 permissions:
@@ -29,4 +29,4 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
-        run: python scraper.py
+        run: python -u scraper.py
