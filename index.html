@@ -98,7 +98,13 @@ dialog::backdrop{background:#000b}
 .timing span{color:var(--sky)}
 .timing em{background:#294b30;color:var(--lime);font-style:normal;border-radius:6px;padding:2px 7px;font-size:12px}
 .timing em.past{color:#ffd6ae;background:#523522}
-.weather{font-size:13px;color:#c3dbe5;line-height:1.55}.weather:not(:empty){margin:8px 0;padding:8px 10px;background:#132f32;border-radius:8px}.weather a{color:var(--sky);text-decoration:underline;white-space:nowrap}
+.weather{margin:6px 0;color:var(--sky);font-size:13px;line-height:1.5}
+.weather summary{display:flex;align-items:center;gap:9px;min-height:34px;font-weight:600;cursor:pointer;list-style:none}
+.weather summary::-webkit-details-marker{display:none}
+.weather summary:after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:-3px 3px 0 0;flex-shrink:0}
+.weather[open] summary:after{transform:rotate(225deg);margin-top:3px}
+.weather div{color:var(--dim);padding:3px 0 5px;font-size:12px}
+.weather a{color:var(--sky);text-decoration:underline;white-space:nowrap}
 </style></head>
 <body>
 <header><div class="wrap">
@@ -274,11 +280,11 @@ function observeWeather(){
  document.querySelectorAll(".weather").forEach(el=>watchWeather.observe(el))
 }
 async function nws(path){
- const r=await fetch(path,{headers:{Accept:"application/geo+json"},signal:AbortSignal.timeout(12000)});
+ const r=await fetch(path,{headers:{Accept:"application/geo+json"},signal:AbortSignal.timeout(6500)});
  if(!r.ok)throw Error("Weather unavailable");
  return (await r.json()).properties
 }
-let queue=Promise.resolve();
+const lanes=[Promise.resolve(),Promise.resolve(),Promise.resolve()];let lane=0;
 function forecast(point){
  const old=forecasts.get(point);
  if(old&&Date.now()<old.until)return old.promise;
@@ -289,8 +295,14 @@ function forecast(point){
    return forecasts.get(point).promise
  }
  const entry={until:Date.now()+1800000};
- entry.promise=queue.then(async()=>{
-   const grid=await nws("https://api.weather.gov/points/"+point);
+ const slot=point===cityPoint?2:lane++%2;
+ entry.promise=lanes[slot].then(async()=>{
+   let grid=read("mke-grid:"+point,null);
+   if(!grid||grid.until<=Date.now()){
+     const info=await nws("https://api.weather.gov/points/"+point);
+     grid={forecastHourly:info.forecastHourly,until:Date.now()+86400000};
+     write("mke-grid:"+point,grid)
+   }
    const path=new URL(grid.forecastHourly);
    if(path.origin!=="https://api.weather.gov")throw Error();
    const data=await nws(path);
@@ -303,7 +315,7 @@ function forecast(point){
    write(id,{until:entry.until,hours});
    return hours
  }).catch(err=>{entry.until=Date.now()+120000;throw err});
- queue=entry.promise.catch(()=>{}).then(()=>new Promise(resolve=>setTimeout(resolve,350)));
+ lanes[slot]=entry.promise.catch(()=>{}).then(()=>new Promise(resolve=>setTimeout(resolve,350)));
  forecasts.set(point,entry);
  return entry.promise
 }
@@ -353,51 +365,79 @@ function conditionLine(rows,daily=false){
  const details=[...plain].filter(s=>!peaks.size||weatherType(s)||/fog|haze|smoke|blizzard|wind|frost/i.test(s));
  return [...details.slice(0,2),...result].join(" · ")
 }
-function weatherSummary(rows){
- const values=fn=>rows.map(fn).filter(Number.isFinite);
- const temps=values(tempF),winds=values(mph);
- const lo=Math.min(...temps),hi=Math.max(...temps),wind=Math.max(...winds);
- return [temps.length?(lo===hi?lo:lo+"–"+hi)+"°F"+(hi<=32?" · Cold":""):"",conditionLine(rows,true),
- winds.length?(wind>=20?"Windy · ":"")+"Wind up to "+wind+" mph":""].filter(Boolean).join(" · ")
+const cityPoint="43.0389,-87.9065";
+function compactWeather(rows){
+ const temps=rows.map(tempF).filter(Number.isFinite),lo=Math.min(...temps),hi=Math.max(...temps);
+ const temp=temps.length?(lo===hi?lo:lo+"–"+hi)+"°F":"";
+ const wet=rows.filter(r=>weatherType(r.sky)).sort((a,b)=>(b.pop??-1)-(a.pop??-1))[0];
+ const counts=new Map();
+ for(const r of rows){
+   const s=(r.sky||"").replace(/\bprecipitation\b/gi,"Wet weather");
+   if(s)counts.set(s,(counts.get(s)||0)+1)
+ }
+ let sky=[...counts].sort((a,b)=>b[1]-a[1])[0]?.[0]||"";
+ if(wet){
+   const kind=weatherType(wet.sky);
+   sky=Number.isFinite(wet.pop)&&wet.pop>0?kind[0].toUpperCase()+kind.slice(1)+" "+wet.pop+"%":wet.sky
+ }
+ const hazard=rows.find(r=>/blizzard|severe|tornado|heavy snow|freezing rain/i.test(r.sky));
+ if(hazard)sky=hazard.sky;
+ return [temp,sky].filter(Boolean).join(" · ")||"Forecast unavailable"
 }
 async function showWeather(el){
  const article=el.closest("article");
  if(!article)return;
  const e=displayed[+article.dataset.index];
- if(!e||e.isAttraction||!e.event_date)return;
+ if(!e||e.isAttraction)return;
  const ticket=el.ticket=(el.ticket||0)+1;
- const [a,b]=times(e),d=e.event_date,current=now(),today=current.slice(0,10);
- const local=hasPin(e);
- const point=local?Number(e.lat).toFixed(4)+","+Number(e.lng).toFixed(4):"43.0389,-87.9065";
- const scope=local?"Venue area":"Milwaukee";
- const [lat,lon]=point.split(",");
- const source='<a href="https://forecast.weather.gov/MapClick.php?lat='+lat+'&lon='+lon+'" target="_blank" rel="noopener noreferrer">NWS ↗</a>';
- const put=s=>{if(ticket===el.ticket)el.innerHTML=esc(s)+" · "+source};
- const live=a!==null&&b!==null&&current>=stamp(d,a)&&current<stamp(d,b);
- if(!live&&(a===null?d<today:b!==null?current>=stamp(d,b):current>stamp(d,a))){el.textContent="";return}
- if(d>day(7)){put("Forecast closer to the date");return}
- if(!el.textContent)put("Loading "+scope.toLowerCase()+" forecast…");
- try{
-   const hours=await forecast(point);
+ const [a,b]=times(e),current=now(),today=current.slice(0,10),d=e.event_date;
+ const venue=hasPin(e)?Number(e.lat).toFixed(4)+","+Number(e.lng).toFixed(4):cityPoint;
+ function put(title,body,point=venue){
    if(ticket!==el.ticket||!el.isConnected)return;
-   const available=hours.filter(x=>x.hour.slice(0,10)===d&&x.hour>=current.slice(0,13));
-   const when=live?current:a===null?null:stamp(d,a);
-   const p=when&&hours.find(x=>x.hour===when.slice(0,13));
-   if(p){
-     const f=tempF(p),windy=mph(p)>=20;
-     put([scope+(live?" now":" at start")+" ("+hourLabel(p.hour.slice(-2))+" forecast)",f===null?"":f+"°F"+(f<=32?" · Cold":""),conditionLine([p]),p.wind?(windy?"Windy ":"Wind ")+p.wind:""].filter(Boolean).join(" · "));
-     return
-   }
-   if(available.length){
-     const first=available[0].hour.slice(-2),last=available.at(-1).hour.slice(-2);
-     const span=hourLabel(first)+(first===last?"":"–"+hourLabel(last));
-     const label=when?"Start hour unavailable":d===today?"Rest of today":pretty(d);
-     const summary=weatherSummary(available);
-     put([scope,label,"Hourly forecasts "+span+" CT",summary||"Weather details unavailable"].join(" · "));
-     return
-   }
-   put(d>=day(6)?"Forecast closer to the date":"No forecast hours available for this date")
- }catch{put("Forecast unavailable")}
+   const [lat,lon]=point.split(",");
+   const html='<summary>'+esc(title)+'</summary><div>'+esc(body)+' <a target="_blank" rel="noopener noreferrer" href="https://forecast.weather.gov/MapClick.php?lat='+lat+'&lon='+lon+'">NWS ↗</a></div>';
+   if(el.lastHtml===html)return;
+   el.lastHtml=html;
+   const focused=el.querySelector("summary")===document.activeElement;
+   el.innerHTML=html;
+   if(focused)el.querySelector("summary").focus({preventScroll:true})
+ }
+ if(!d)return put("Local weather","No event date listed. See the local outlook.");
+ const live=a!==null&&b!==null&&current>=stamp(d,a)&&current<stamp(d,b);
+ const past=!live&&(a===null?d<today:b!==null?current>=stamp(d,b):current>stamp(d,a));
+ if(past&&d<today)return put("Past event","The hourly forecast has expired.");
+ if(d>day(7))return put("Forecast pending","Check again closer to the event.");
+ const exact=live||past?current:a===null?null:stamp(d,a);
+ if(!el.lastHtml)put("Checking weather…","Fetching the latest hourly outlook.");
+ const valid=x=>Number.isFinite(x.temp)||x.sky;
+ let fallback=null;
+ for(const point of new Set([venue,cityPoint])){
+   try{
+     const hours=await forecast(point);
+     if(ticket!==el.ticket||!el.isConnected)return;
+     const p=exact&&hours.find(x=>x.hour===exact.slice(0,13)&&valid(x));
+     const scope=point===cityPoint?"Milwaukee":"Venue area";
+     const prefix=point===cityPoint?"MKE · ":"";
+     if(p){
+       const label=past||live?"Now": "At start";
+       const wind=p.wind?"Wind "+p.wind:"";
+       const info=[scope+" · "+label.toLowerCase(),hourLabel(p.hour.slice(-2))+" CT forecast",conditionLine([p]),wind].filter(Boolean).join(" · ");
+       return put(prefix+label+" · "+compactWeather([p]),info,point)
+     }
+     const rows=hours.filter(x=>x.hour.slice(0,10)===d&&x.hour>=current.slice(0,13)&&valid(x));
+     if(rows.length&&!fallback){
+       const first=rows[0].hour.slice(-2),last=rows.at(-1).hour.slice(-2);
+       const span=hourLabel(first)+(first===last?"":"–"+hourLabel(last));
+       const label=d===today?"Rest of today":"Day outlook";
+       const wind=Math.max(...rows.map(mph).filter(Number.isFinite));
+       const info=[scope,exact?"Event hour unavailable":"",span+" CT",conditionLine(rows,true),Number.isFinite(wind)?"Wind up to "+wind+" mph":""].filter(Boolean).join(" · ");
+       fallback=[prefix+label+" · "+compactWeather(rows),info,point];
+       if(!exact)break
+     }
+   }catch{}
+ }
+ if(fallback)return put(...fallback);
+ put(d>=day(6)?"Forecast pending":"Weather unavailable","No matching forecast available. Check the local outlook.")
 }
 function card(e,i){
  const target=link(e),image=target&&url(e.image_url),dist=distance(e),star=!!saved[key(e)],pin=hasPin(e),hidden=privateEvent(e),d=e.event_date;
@@ -406,7 +446,7 @@ function card(e,i){
  return '<article class="card" data-index="'+i+'"><div class="poster '+(image?"has":"")+'"><small>'+month+'</small><strong>'+(d?esc(d.slice(-2)):"✳")+'</strong>'+
  (image?'<img src="'+esc(image)+'" alt="Poster for '+esc(e.title)+'" data-action="zoom" loading="lazy" tabindex="0" role="button" referrerpolicy="no-referrer">':"")+'</div><div class="body">'+timing(e)+'<div class="meta">'+esc(e.category||"Local spot")+(e.music_genre?' <span>'+esc(e.music_genre)+'</span>':'')+'<b>'+esc(e.price||"Check price")+'</b></div>'+
  '<h3>'+esc(e.title)+'</h3><div class="when">'+esc(listingDate(e))+'</div><div class="where">'+esc(hidden?"Location shared by organizer":e.venue||e.neighborhood||"Location pending")+(Number.isFinite(dist)?" · "+dist.toFixed(1)+" mi":"")+'</div>'+
- '<div class="weather"></div>'+
+ (e.isAttraction?"":'<details class="weather"><summary>Checking weather…</summary></details>')+
  (e.summary?'<p>'+esc(e.summary)+'</p>':"")+
  '<div class="sub">'+esc([e.sources?.[0]===e.venue?"":e.sources?.[0],!target&&!schedule(e)?(url(e.source_url)?"Event link unverified":"No website listed"):"",!pin&&!hidden?"No map location":""].filter(Boolean).join(" · "))+'</div>'+
  '<div class="actions">'+website(e)+
