@@ -73,7 +73,9 @@ aside>.row{padding:12px}
 .pin{border-radius:50%;background:var(--lime);color:#0b2314;border:2px solid #163427;box-shadow:0 2px 8px #0007;display:grid;place-items:center;font-weight:800}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--card);color:var(--paper)}
 .leaflet-popup-content{max-height:300px;overflow:auto}
-.leaflet-popup-content a{color:var(--lime);display:block}
+#map .pop a.action{display:block;margin-top:7px;text-align:center;color:var(--lime);background:#112c20}
+#map .pop a.action.primary{background:var(--lime);color:#132410}
+#map .pop a.action:is(:hover,:focus-visible,:active){background:var(--paper);color:var(--field);border-color:var(--paper)}
 .pop{padding:10px 0;border-bottom:1px solid var(--line)}
 #switch{display:none}
 #notice{position:fixed;bottom:85px;left:50%;transform:translateX(-50%);padding:12px;background:var(--paper);color:var(--field);border-radius:10px;z-index:2000}
