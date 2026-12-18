@@ -92,6 +92,11 @@ dialog::backdrop{background:#000b}
 .filters{padding-top:9px}.card{flex-direction:column}.poster{min-height:0;flex:auto;display:none}.poster.has{display:block;height:195px}
 .body{padding:14px}#status{width:100%;margin:0}.tools{gap:6px;padding-bottom:2px}.tools>*{padding:8px;font-size:12px}
 .actions>*{min-height:40px;display:inline-flex;align-items:center}h1{margin-bottom:8px}}
+.timing{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.timing span{color:var(--sky)}
+.timing em{background:#294b30;color:var(--lime);font-style:normal;border-radius:6px;padding:2px 7px;font-size:12px}
+.timing em.past{color:#ffd6ae;background:#523522}
+.weather{font-size:13px;color:#c3dbe5;line-height:1.55}.weather:not(:empty){margin:8px 0;padding:8px 10px;background:#132f32;border-radius:8px}.weather a{color:var(--sky);text-decoration:underline;white-space:nowrap}
 </style></head>
 <body>
 <header><div class="wrap">
@@ -114,6 +119,7 @@ dialog::backdrop{background:#000b}
 <script>
     const SUPABASE_URL = "https://brpbrmnxkmovobymlsms.supabase.co";
     const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_S-TWDp2uZm5B_VB_rHezGw_xv4Cpdrb";
+    // ------------------------------------------------------------------------
 
     const CATEGORIES = ["All", "Sports & Wellness", "Live Music", "Workshops", "Arts & Culture", "Pop-Ups", "Food & Drink", "Kids & Family", "Other"];
     const MUSIC_GENRES=["All Genres", "Rock & Indie", "Hip-Hop & R&B", "Electronic & DJ", "Jazz & Blues", "Folk & Country", "Metal & Punk", "Classical & Acoustic", "Alternative", "House & Techno", "Latin", "Reggae", "Soul & Funk", "Pop", "Experimental", "Bluegrass", "Other"];
@@ -131,100 +137,52 @@ dialog::backdrop{background:#000b}
       { title: "Pabst Mansion", neighborhood: "Near West Side", hours: "Thu–Mon 10am–4pm", price: "Paid tours", summary: "1892 Flemish Renaissance Revival mansion built by Captain Frederick Pabst.", url: "https://www.pabstmansion.com/", lat: 43.0389, lng: -87.9383, isAttraction: true }
     ];
 
+
 const $=s=>document.getElementById(s),tz="America/Chicago";
-
-const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({
-  "&":"&amp;",
-  "<":"&lt;",
-  ">":"&gt;",
-  '"':"&quot;",
-  "'":"&#39;"
-}[c]));
-
-const url=v=>{
-  try{
-    const u=new URL(v);
-    return /^https?:$/.test(u.protocol)&&!u.username&&!u.password?u.href:""
-  }catch{return ""}
-};
-
-const clock=new Intl.DateTimeFormat("sv-SE",{
-  timeZone:tz,
-  year:"numeric",
-  month:"2-digit",
-  day:"2-digit",
-  hour:"2-digit",
-  minute:"2-digit",
-  hourCycle:"h23"
-});
-
-function now(){
-  return clock.format(new Date()).replace(",","")
-}
-
-function day(n=0,date=now().slice(0,10)){
-  let d=new Date(date+"T12:00:00Z");
-  d.setUTCDate(d.getUTCDate()+n);
-  return d.toISOString().slice(0,10)
-}
-
-function pretty(d){
-  return new Date(d+"T12:00Z").toLocaleDateString("en-US",{
-    weekday:"short",
-    month:"short",
-    day:"numeric",
-    timeZone:"UTC"
-  })
-}
-
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const url=v=>{try{const u=new URL(v);return /^https?:$/.test(u.protocol)&&!u.username&&!u.password?u.href:""}catch{return ""}};
+const clock=new Intl.DateTimeFormat("sv-SE",{timeZone:tz,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+function now(){return clock.format(new Date()).replace(",","")}
+function day(n=0,date=now().slice(0,10)){let d=new Date(date+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)}
+function pretty(d){return new Date(d+"T12:00Z").toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric",timeZone:"UTC"})}
 const pad=n=>String(n).padStart(2,"0");
-
 function times(e){
- const t=(e.date_text||"").toLowerCase()
- .replace(/\b\d{4}-\d{2}-\d{2}\b/g," ")
- .replace(/([ap])\.m\.?/g,"$1m")
- .replace(/\bnoon\b/g,"12pm")
- .replace(/\bmidnight\b/g,"12am");
-
+ const t=(e.date_text||"").toLowerCase().replace(/\b\d{4}-\d{2}-\d{2}\b/g," ").replace(/([ap])\.m\.?/g,"$1m").replace(/\bnoon\b/g,"12pm").replace(/\bmidnight\b/g,"12am");
  const parse=(h,m,a)=>(+h%12+(a==="pm"?12:0))*60+(+m||0);
-
- const range=t.match(/\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(am|pm)?\s*(?:–|—|-|to)\s*(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(am|pm)\b/);
-
- if(range){
-   let [,h,m,a,k,l,b]=range;
-   let end=parse(k,l,b),start=parse(h,m,a||b);
-   if(!a&&start>end)start=(start+720)%1440;
-   return [start,end+(end<start?1440:0)]
+ const full=t.match(/\b([01]?\d|2[0-3]):([0-5]\d)\s*(?:–|—|-|to)\s*([01]?\d|2[0-3]):([0-5]\d)\b(?!\s*[ap]m)/);
+ if(full){
+ const a=+full[1]*60+ +full[2],b=+full[3]*60+ +full[4];
+ return [a,b+(b<a?1440:0)]
  }
-
+ const range=t.match(/\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(am|pm)?\s*(?:–|—|-|to)\s*(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(am|pm)\b/);
+ if(range){
+ let [,h,m,a,k,l,b]=range;
+ let end=parse(k,l,b),start=parse(h,m,a||b);
+ if(!a&&start>end&&end+1440-start>720)start=(start+720)%1440;
+ return [start,end+(end<start?1440:0)]
+ }
  const single=t.match(/\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(am|pm)\b/);
-
  if(single)return [parse(...single.slice(1)),null];
-
  const military=t.match(/\b([01]\d|2[0-3]):([0-5]\d)\b/);
-
  return [military?+military[1]*60+ +military[2]:null,null]
 }
-
-function stamp(d,m){
-  return day(Math.floor(m/1440),d)+" "+pad(Math.floor(m/60)%24)+":"+pad(m%60)
+function stamp(d,m){return day(Math.floor(m/1440),d)+" "+pad(Math.floor(m/60)%24)+":"+pad(m%60)}
+function ended(e){const [a,b]=times(e);return !!e.event_date && now()>=stamp(e.event_date,b??1440)}
+function timing(e){
+ if(e.isAttraction)return "";
+ const d=e.event_date,[a,b]=times(e),t=day();
+ const label=!d?"Date pending":d===t?"Today":d===day(1)?"Tomorrow":d===day(-1)?"Yesterday":pretty(d);
+ const time=a===null?(/all[ -]day/i.test(e.date_text||"")?"All day":"Time TBA"):(Math.floor(a/60)%12||12)+":"+pad(a%60)+(a<720?" AM":" PM");
+ const past=d&&(b!==null?now()>=stamp(d,b):a!==null?now()>stamp(d,a):d<t);
+ const live=d&&b!==null&&!past&&now()>=stamp(d,a);
+ return '<div class="timing"><span>'+esc(label)+'</span>'+time+(past?'<em class="past">Passed</em>':live?'<em>Happening now</em>':'')+'</div>'
 }
-
-function ended(e){
-  const [a,b]=times(e);
-  return !!e.event_date && now()>=stamp(e.event_date,b??1440)
-}
-
 function price(e){
  const p=(e.price||"").trim();
-
  if(/^(free( entry| admission)?|no charge|\$0(\.00)?)$/i.test(p))return 0;
-
  const m=p.match(/^\$(\d+(?:\.\d{1,2})?)(?:\s*[-–—]\s*\$?(\d+(?:\.\d{1,2})?))?$/);
-
  return m?Math.max(+m[1],+(m[2]||0)):Infinity
 }
-
 const topics={
 "Small shows":/sofar|falcon bowl|cactus club|shank hall|linneman|x-ray arcade|vivarium|bremen cafe|coffeehouse|house show|intimate|listening room|open mic|diy show/i,
 "Open mics":/open[ -]?mic|open jam/i,
@@ -239,777 +197,265 @@ const topics={
 "Cooking":/cooking|culinary|baking|pasta making/i,
 "Hidden gems":/open mic|zine|studio tour|artist talk|maker|pop[ -]?up|sofar|community ride|diy|skill share|gallery night|open skate/i
 };
-
 const tabs=["Today","Tonight","Tomorrow","Weekend","All","Free","Saved","Spots"];
-
-let view="Today",
-category="All",
-genre="All Genres",
-topic="",
-locationPoint=null,
-events=[],
-displayed=[],
-limit=40,
-busy=false,
-toastTimer;
-
-function read(k,f){
-  try{return JSON.parse(localStorage.getItem(k))??f}
-  catch{return f}
-}
-
-function write(k,v){
-  try{
-    localStorage.setItem(k,JSON.stringify(v));
-    return true
-  }catch{return false}
-}
-
-let saved=read("mke-stars-v4",{});
-
-const key=e=>String(e.event_key||e.id||e.url);
-
-function notice(t){
-  clearTimeout(toastTimer);
-  $("notice").hidden=false;
-  $("notice").textContent=t;
-  toastTimer=setTimeout(()=>$("notice").hidden=true,3500)
-}
-
+let view="Today",category="All",genre="All Genres",topic="",locationPoint=null,events=[],displayed=[],limit=40,busy=false,toastTimer;
+function read(k,f){try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}}
+function write(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}}
+let saved=read("mke-stars-v4",{});const key=e=>String(e.event_key||e.id||e.url);
+function notice(t){clearTimeout(toastTimer);$("notice").hidden=false;$("notice").textContent=t;toastTimer=setTimeout(()=>$("notice").hidden=true,3500)}
 function buttons(id,values,current,handler){
  const parent=$(id),offset=parent.scrollLeft;
-
- parent.replaceChildren(...values.map(v=>{
-   let b=document.createElement("button");
-   b.textContent=v;
-   b.classList.toggle("on",v===current);
-   b.setAttribute("aria-pressed",String(v===current));
-   b.onclick=()=>handler(v);
-   return b
- }));
-
- parent.scrollLeft=offset;
+ parent.replaceChildren(...values.map(v=>{let b=document.createElement("button");b.textContent=v;b.classList.toggle("on",v===current);b.setAttribute("aria-pressed",String(v===current));b.onclick=()=>handler(v);return b}));parent.scrollLeft=offset;
 }
-
 function controls(){
- buttons("tabs",tabs,view,v=>{
-   view=v;
-   clear();
-   $("tabs").querySelector(".on")?.scrollIntoView({
-     block:"nearest",
-     inline:"nearest"
-   })
- });
-
- $("categories").hidden=$("topics").hidden=$("cost").hidden=view==="Spots";
-
- $("cost").disabled=view==="Free";
-
- buttons("categories",CATEGORIES,category,v=>{
-   category=v;
-   genre="All Genres";
-   topic="";
-   render()
- });
-
+ buttons("tabs",tabs,view,v=>{view=v;clear();$("tabs").querySelector(".on")?.scrollIntoView({block:"nearest",inline:"nearest"})});
+ $("categories").hidden=$("topics").hidden=$("cost").hidden=view==="Spots";$("cost").disabled=view==="Free";
+ buttons("categories",CATEGORIES,category,v=>{category=v;genre="All Genres";topic="";render()});
  $("genres").hidden=category!=="Live Music"||view==="Spots";
-
- buttons("genres",MUSIC_GENRES,genre,v=>{
-   genre=v;
-   render()
- });
-
- buttons("topics",Object.keys(topics),topic,v=>{
-   topic=v===topic?"":v;
-   render()
- });
-
+ buttons("genres",MUSIC_GENRES,genre,v=>{genre=v;render()});
+ buttons("topics",Object.keys(topics),topic,v=>{topic=v===topic?"":v;render()});
  $("near").textContent=locationPoint?"Distance ✓":"Near me";
-
  $("date").textContent=pretty(day())+" · Milwaukee";
 }
-
-function clear(){
-  category="All";
-  genre="All Genres";
-  topic="";
-  $("cost").value=view==="Free"?"0":"";
-  $("q").value="";
-  locationPoint=null;
-  render()
+function clear(){category="All";genre="All Genres";topic="";$("cost").value=view==="Free"?"0":"";$("q").value="";locationPoint=null;render()}
+function privateEvent(e){return /sofarsounds\.com|sofar milwaukee|secret (location|venue|address)|undisclosed|private residence|house show|dm for|location tba|venue tba/i.test([e.venue,e.source_url,e.title].join(" "))||e.mke_pin==="private"}
+function hasPin(e){return !privateEvent(e)&&e.mke_pin!=="missing"&&!(/648 n\.? plankinton/i.test(e.venue||""))&&(!e.mke_checked_url||e.mke_checked_url===e.source_url)&&e.lat>=42.65&&e.lat<=43.55&&e.lng>=-88.65&&e.lng<=-87.65}
+function distance(e){if(!locationPoint||!hasPin(e))return Infinity;const [a,b]=locationPoint,rad=Math.PI/180;return 7918*Math.asin(Math.min(1,Math.sqrt(Math.sin((e.lat-a)*rad/2)**2+Math.cos(a*rad)*Math.cos(e.lat*rad)*Math.sin((e.lng-b)*rad/2)**2)))}
+function link(e){return e.isAttraction?url(e.url):e.mke_checked_url===e.source_url&&(e.mke_checked_date||"")===(e.event_date||"")?url(e.source_url):""}
+const schedules=new Set(["https://cadencemke.com/rides/", "https://falconflea.wixsite.com/home", "https://gallerynightmke.com/", "https://mke.bike/milwaukee-rec-community-bike-club", "https://mke.bike/polar-pedalers-milwaukee", "https://shankhall.com/", "https://skateon8s.com/upcoming", "https://wisconsinart.org/events/", "https://woodlandpattern.org/events", "https://www.anchorpresspaperandprint.org/workshops", "https://www.charlesallis.org/events/", "https://www.creamcityclay.com/classes-workshops/", "https://www.falconbowlmke.com/events", "https://www.healiumhotyoga.com/schedule", "https://www.lookingwolfstudio.net/events", "https://www.mkebeyondyoga.com/events-1", "https://www.pabsttheatergroup.com/venues/detail/vivarium", "https://www.saintkatearts.com/events", "https://www.southshorecyclery.com/about/maintenance-clinic-pg507.htm"]);
+function schedule(e){return schedules.has(e.source_url)?url(e.source_url):""}
+function website(e){
+ const target=link(e);
+ if(e.isAttraction)return anchor(target,"Website",true);
+ if(schedule(e))return anchor(schedule(e),"Organizer schedule",true);
+ if(target)return anchor(target,"Event website ↗",true);
+ return anchor(url(e.source_url),"Source page ↗",true)
 }
-
-function privateEvent(e){
-  return /sofarsounds\.com|sofar milwaukee|secret (location|venue|address)|undisclosed|private residence|house show|dm for|location tba|venue tba/i.test(
-    [e.venue,e.source_url,e.title].join(" ")
-  )||e.mke_pin==="private"
-}
-
-function hasPin(e){
-  return !privateEvent(e)
-  &&e.mke_pin!=="missing"
-  &&!(/648 n\.? plankinton/i.test(e.venue||""))
-  &&(!e.mke_checked_url||e.mke_checked_url===e.source_url)
-  &&e.lat>=42.65
-  &&e.lat<=43.55
-  &&e.lng>=-88.65
-  &&e.lng<=-87.65
-}
-
-function distance(e){
-  if(!locationPoint||!hasPin(e))return Infinity;
-
-  const [a,b]=locationPoint,rad=Math.PI/180;
-
-  return 7918*Math.asin(Math.min(1,Math.sqrt(
-    Math.sin((e.lat-a)*rad/2)**2+
-    Math.cos(a*rad)*Math.cos(e.lat*rad)*
-    Math.sin((e.lng-b)*rad/2)**2
-  )))
-}
-
-function link(e){
-  return e.isAttraction
-  ?url(e.url)
-  :e.mke_checked_url===e.source_url
-  &&(e.mke_checked_date||"")===(e.event_date||"")
-  ?url(e.source_url):""
-}
-
-const schedules=new Set([
-"https://cadencemke.com/rides/",
-"https://falconflea.wixsite.com/home",
-"https://gallerynightmke.com/",
-"https://mke.bike/milwaukee-rec-community-bike-club",
-"https://mke.bike/polar-pedalers-milwaukee",
-"https://shankhall.com/",
-"https://skateon8s.com/upcoming",
-"https://wisconsinart.org/events/",
-"https://woodlandpattern.org/events",
-"https://www.anchorpresspaperandprint.org/workshops",
-"https://www.charlesallis.org/events/",
-"https://www.creamcityclay.com/classes-workshops/",
-"https://www.falconbowlmke.com/events",
-"https://www.healiumhotyoga.com/schedule",
-"https://www.lookingwolfstudio.net/events",
-"https://www.mkebeyondyoga.com/events-1",
-"https://www.pabsttheatergroup.com/venues/detail/vivarium",
-"https://www.saintkatearts.com/events",
-"https://www.southshorecyclery.com/about/maintenance-clinic-pg507.htm"
-]);
-
-function schedule(e){
-  return schedules.has(e.source_url)?url(e.source_url):""
-}
-
-function maps(e){
-  return "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(e.lat+","+e.lng)
-}
-
-const anchor=(href,label,primary=false)=>href
-?'<a class="action '+(primary?'primary':'')+'" target="_blank" rel="noopener noreferrer" href="'+esc(href)+'">'+label+'</a>'
-:"";
-
+function maps(e){return "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(e.lat+","+e.lng)}
+const anchor=(href,label,primary=false)=>href?'<a class="action '+(primary?'primary':'')+'" target="_blank" rel="noopener noreferrer" href="'+esc(href)+'">'+label+'</a>':"";
 function match(e){
- const d=e.event_date,
- t=day(),
- tom=day(1),
- wd=new Date(t+"T12:00Z").getUTCDay(),
- fri=day(wd===0?-2:5-wd);
-
+ const d=e.event_date,t=day(),tom=day(1),wd=new Date(t+"T12:00Z").getUTCDay(),fri=day(wd===0?-2:5-wd);
  if(view==="Saved"&&!saved[key(e)])return false;
-
- if(view!=="Saved"&&d&&ended(e))return false;
-
+ if(view!=="Saved"&&d&&d<t&&ended(e))return false;
  if(view==="Today"&&d!==t&&!(d===day(-1)&&!ended(e)))return false;
-
  if(view==="Tonight"&&(d!==t||times(e)[0]===null||times(e)[0]<1020))return false;
-
  if(view==="Tomorrow"&&d!==tom)return false;
-
  if(view==="Weekend"&&(!d||d<fri||d>day(2,fri)))return false;
-
  if(view!=="Spots"&&category!=="All"&&category!==(e.category||"Other"))return false;
-
  if(genre!=="All Genres"&&genre!==(e.music_genre||"Other"))return false;
-
  const cost=$("cost").value;
-
  if(cost!==""&&(cost==="0"?price(e)!==0:price(e)>=+cost))return false;
-
- const text=[
-   e.title,
-   e.summary,
-   e.venue,
-   e.neighborhood,
-   e.date_text,
-   e.category,
-   e.music_genre,
-   ...(Array.isArray(e.sources)?e.sources:[])
- ].join(" ").toLowerCase();
-
+ const text=[e.title,e.summary,e.venue,e.neighborhood,e.date_text,e.category,e.music_genre,...(Array.isArray(e.sources)?e.sources:[])].join(" ").toLowerCase();
  if(topic&&(!topics[topic].test(text)||topic==="Small shows"&&e.category!=="Live Music"))return false;
-
  return $("q").value.toLowerCase().trim().split(/\s+/).every(s=>text.includes(s))
+}
+const forecasts=new Map();
+const localHour=date=>clock.format(date).replace(",","").slice(0,13);
+const watchWeather=window.IntersectionObserver?new IntersectionObserver(items=>{
+ for(const item of items)if(item.isIntersecting)showWeather(item.target)
+},{rootMargin:"300px"}):{disconnect(){},observe:showWeather};
+function observeWeather(){
+ watchWeather.disconnect();
+ document.querySelectorAll(".weather").forEach(el=>watchWeather.observe(el))
+}
+async function nws(path){
+ const r=await fetch(path,{headers:{Accept:"application/geo+json"},signal:AbortSignal.timeout(12000)});
+ if(!r.ok)throw Error("Weather unavailable");
+ return (await r.json()).properties
+}
+let queue=Promise.resolve();
+function forecast(point){
+ const old=forecasts.get(point);
+ if(old&&Date.now()<old.until)return old.promise;
+ const id="mke-weather-1:"+point;
+ const stored=read(id,null);
+ if(stored&&stored.until>Date.now()&&Array.isArray(stored.hours)){
+   forecasts.set(point,{until:stored.until,promise:Promise.resolve(stored.hours)});
+   return forecasts.get(point).promise
+ }
+ const entry={until:Date.now()+1800000};
+ entry.promise=queue.then(async()=>{
+   const grid=await nws("https://api.weather.gov/points/"+point);
+   const path=new URL(grid.forecastHourly);
+   if(path.origin!=="https://api.weather.gov")throw Error();
+   const data=await nws(path);
+   const hours=data.periods.map(p=>({
+     hour:localHour(new Date(p.startTime)),
+     temp:p.temperature,unit:p.temperatureUnit,sky:p.shortForecast,
+     pop:p.probabilityOfPrecipitation?.value,wind:p.windSpeed
+   }));
+   if(!hours.length)throw Error();
+   write(id,{until:entry.until,hours});
+   return hours
+ }).catch(err=>{entry.until=Date.now()+120000;throw err});
+ queue=entry.promise.catch(()=>{}).then(()=>new Promise(resolve=>setTimeout(resolve,350)));
+ forecasts.set(point,entry);
+ return entry.promise
+}
+async function showWeather(el){
+ const e=displayed[+el.closest("article").dataset.index];
+ if(!e||e.isAttraction||!e.event_date)return;
+ const [a,b]=times(e),d=e.event_date;
+ const point=hasPin(e)?Number(e.lat).toFixed(2)+","+Number(e.lng).toFixed(2):"43.04,-87.91";
+ const scope=hasPin(e)?"Venue area":"Milwaukee";
+ const [lat,lon]=point.split(",");
+ const source='<a href="https://forecast.weather.gov/MapClick.php?lat='+lat+'&lon='+lon+'" target="_blank" rel="noopener noreferrer">NWS ↗</a>';
+ const put=s=>{el.innerHTML=esc(s)+" · "+source};
+ if(a===null){put("Hourly forecast needs a start time");return}
+ const live=b!==null&&now()>=stamp(d,a)&&now()<stamp(d,b);
+ if(!live&&(b!==null?now()>=stamp(d,b):now()>stamp(d,a))){el.textContent="";return}
+ if(d>day(7)){put("Forecast closer to the date");return}
+ const when=live?now():stamp(d,a);
+ try{
+   const hours=await forecast(point);
+   const p=hours.find(x=>x.hour===when.slice(0,13));
+   if(!p){put("Hourly forecast unavailable");return}
+   const f=Number.isFinite(p.temp)?Math.round(p.unit==="C"?p.temp*1.8+32:p.temp):null;
+   const windy=/mph/i.test(p.wind)&&Math.max(...(p.wind.match(/\d+/g)||[]).map(Number))>=20;
+   put([scope+(live?" now":" at start"),f===null?"":f+"°F"+(f<=32?" · Cold":""),p.sky,Number.isFinite(p.pop)?p.pop+"% chance of precipitation":"",p.wind?(windy?"Windy ":"Wind ")+p.wind:""].filter(Boolean).join(" · "))
+ }catch{put("Forecast unavailable")}
 }
 
 function card(e,i){
- const target=link(e),
- image=target&&url(e.image_url),
- dist=distance(e),
- star=!!saved[key(e)],
- pin=hasPin(e),
- hidden=privateEvent(e),
- d=e.event_date;
-
+ const target=link(e),image=target&&url(e.image_url),dist=distance(e),star=!!saved[key(e)],pin=hasPin(e),hidden=privateEvent(e),d=e.event_date;
  const button=(a,v)=>'<button data-action="'+a+'">'+v+'</button>';
-
- const month=d?new Date(d+"T12:00Z").toLocaleString("en-US",{
-   month:"short",
-   timeZone:"UTC"
- }).toUpperCase():"MKE";
-
+ const month=d?new Date(d+"T12:00Z").toLocaleString("en-US",{month:"short",timeZone:"UTC"}).toUpperCase():"MKE";
  return '<article class="card" data-index="'+i+'"><div class="poster '+(image?"has":"")+'"><small>'+month+'</small><strong>'+(d?esc(d.slice(-2)):"✳")+'</strong>'+
-
- (image?'<img src="'+esc(image)+'" alt="Poster for '+esc(e.title)+'" data-action="zoom" loading="lazy" tabindex="0" role="button" referrerpolicy="no-referrer">':"")+
-
- '</div><div class="body"><div class="meta">'+esc(e.category||"Local spot")+
-
- (e.music_genre?' <span>'+esc(e.music_genre)+'</span>':'')+
-
- '<b>'+esc(e.price||"Check price")+'</b></div>'+
-
- '<h3>'+esc(e.title)+'</h3><div class="when">'+esc(e.date_text||e.hours||d||"Date to be confirmed")+'</div><div class="where">'+esc(hidden?"Location shared by organizer":e.venue||e.neighborhood||"Location pending")+
-
- (Number.isFinite(dist)?" · "+dist.toFixed(1)+" mi":"")+'</div>'+
-
+ (image?'<img src="'+esc(image)+'" alt="Poster for '+esc(e.title)+'" data-action="zoom" loading="lazy" tabindex="0" role="button" referrerpolicy="no-referrer">':"")+'</div><div class="body">'+timing(e)+'<div class="meta">'+esc(e.category||"Local spot")+(e.music_genre?' <span>'+esc(e.music_genre)+'</span>':'')+'<b>'+esc(e.price||"Check price")+'</b></div>'+
+ '<h3>'+esc(e.title)+'</h3><div class="when">'+esc(e.date_text||e.hours||d||"Date to be confirmed")+'</div><div class="where">'+esc(hidden?"Location shared by organizer":e.venue||e.neighborhood||"Location pending")+(Number.isFinite(dist)?" · "+dist.toFixed(1)+" mi":"")+'</div>'+
+ '<div class="weather"></div>'+
  (e.summary?'<p>'+esc(e.summary)+'</p>':"")+
-
- '<div class="sub">'+esc([
-   e.sources?.[0]===e.venue?"":e.sources?.[0],
-   !target&&!schedule(e)?"Details unconfirmed":"",
-   !pin&&!hidden?"No map location":"",
-   ended(e)?"Ended":""
- ].filter(Boolean).join(" · "))+'</div>'+
-
- '<div class="actions">'+
-
- (target?anchor(target,e.isAttraction?"Website":"Event details",true):anchor(schedule(e),"Schedule"))+
-
+ '<div class="sub">'+esc([e.sources?.[0]===e.venue?"":e.sources?.[0],!target&&!schedule(e)?(url(e.source_url)?"Event link unverified":"No website listed"):"",!pin&&!hidden?"No map location":""].filter(Boolean).join(" · "))+'</div>'+
+ '<div class="actions">'+website(e)+
  (!e.isAttraction?'<button data-action="save" class="'+(star?"saved":"")+'" aria-pressed="'+star+'">'+(star?"♥ Saved":"♡ Save")+'</button>':"")+
-
- (pin?button("pin","Show pin")+anchor(maps(e),"Directions"):"")+
-
- (d?button("calendar","Calendar"):"")+
-
- button("share","Share")+
-
- '</div></div></article>'
+ (pin?button("pin","Show pin")+anchor(maps(e),"Directions"):"")+(d?button("calendar","Calendar"):"")+button("share","Share")+'</div></div></article>'
 }
-
 let map,layer,markers=new Map(),points=[];
-
 if(window.L){
  map=L.map("map").setView([43.0389,-87.9065],12);
-
- for(const name of ["Base","Reference"]){
-   L.tileLayer(
-     "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_"+name+"/MapServer/tile/{z}/{y}/{x}",
-     {
-       maxZoom:16,
-       attribution:"Tiles © Esri · Geocoding © OpenStreetMap contributors"
-     }
-   ).addTo(map);
- }
-
+ for(const name of ["Base","Reference"])L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_"+name+"/MapServer/tile/{z}/{y}/{x}",{maxZoom:16,attribution:"Tiles © Esri · Geocoding © OpenStreetMap contributors"}).addTo(map);
  layer=L.layerGroup().addTo(map)
-
-}else{
- $("map").textContent="Map unavailable. Use Directions on the event cards.";
- $("switch").hidden=true;
- $("fit").hidden=true
-}
-
-function fit(){
- if(!map)return;
-
- map.invalidateSize();
-
- if(points.length){
-   map.fitBounds(points,{padding:[25,25],maxZoom:14})
- }else{
-   map.setView([43.0389,-87.9065],11)
- }
-}
-
+}else{$("map").textContent="Map unavailable. Use Directions on the event cards.";$("switch").hidden=true;$("fit").hidden=true}
+function fit(){if(!map)return;map.invalidateSize();if(points.length)map.fitBounds(points,{padding:[25,25],maxZoom:14});else map.setView([43.0389,-87.9065],11)}
 function pins(){
  if(!map)return;
-
- layer.clearLayers();
- markers.clear();
-
- const groups=new Map();
-
- points=[];
-
+ layer.clearLayers();markers.clear();const groups=new Map();points=[];
  for(const e of displayed.filter(hasPin)){
-   const k=(+e.lat).toFixed(4)+","+(+e.lng).toFixed(4);
-
-   if(!groups.has(k))groups.set(k,[]);
-
-   groups.get(k).push(e)
+ const k=(+e.lat).toFixed(4)+","+(+e.lng).toFixed(4);
+ if(!groups.has(k))groups.set(k,[]);groups.get(k).push(e)
  }
-
  groups.forEach(list=>{
-   const e=list[0],p=[+e.lat,+e.lng];
-
-   points.push(p);
-
-   const marker=L.marker(p,{
-     title:e.venue||e.title,
-     icon:L.divIcon({
-       className:"pin",
-       html:list.length>1?String(list.length):"•",
-       iconSize:[28,28]
-     })
-   }).addTo(layer);
-
-   marker.bindPopup(
-     ()=>list.map(v=>
-       '<div class="pop"><strong>'+esc(v.title)+'</strong><br>'+
-       esc(v.date_text||v.hours)+'<br>'+
-       esc(v.venue||v.neighborhood)+
-       anchor(link(v),"Details")+
-       anchor(maps(v),"Directions")+
-       '</div>'
-     ).join(""),
-     {maxWidth:260}
-   );
-
-   list.forEach(v=>markers.set(key(v),marker))
+ const e=list[0],p=[+e.lat,+e.lng];points.push(p);
+ const marker=L.marker(p,{title:e.venue||e.title,icon:L.divIcon({className:"pin",html:list.length>1?String(list.length):"•",iconSize:[28,28]})}).addTo(layer);
+ marker.bindPopup(()=>list.map(v=>'<div class="pop"><strong>'+esc(v.title)+'</strong><br>'+esc(v.date_text||v.hours)+'<br>'+esc(v.venue||v.neighborhood)+timing(v)+website(v)+anchor(maps(v),"Directions")+'</div>').join(""),{maxWidth:260});
+ list.forEach(v=>markers.set(key(v),marker))
  });
-
  $("pins").textContent=markers.size+" mapped · "+(displayed.length-markers.size)+" list only";
-
  fit()
 }
-
 function render(more=false){
  if(!more)limit=40;
-
  controls();
-
  const unique=new Map();
-
  for(const e of events){
-   const fingerprint=[
-     e.title,
-     e.event_date,
-     e.date_text,
-     (e.venue||"").split(" — ")[0],
-     e.source_url
-   ].join("|").toLowerCase().replace(/\s+/g," ");
-
+   const fingerprint=[e.title,e.event_date,e.date_text,(e.venue||"").split(" — ")[0],e.source_url].join("|").toLowerCase().replace(/\s+/g," ");
    const rank=v=>Number(!!link(v))*4+Number(hasPin(v))*2+Number(!!v.image_url);
-
-   if(!unique.has(fingerprint)||rank(e)>rank(unique.get(fingerprint))){
-     unique.set(fingerprint,e)
-   }
+   if(!unique.has(fingerprint)||rank(e)>rank(unique.get(fingerprint)))unique.set(fingerprint,e)
  }
-
  const available=new Map(events.map(e=>[key(e),e]));
-
- const rows=view==="Spots"
- ?ATTRACTIONS
- :view==="Saved"
- ?Object.keys(saved).map(k=>available.get(k)||saved[k])
- :Array.from(unique.values());
-
- displayed=rows.filter(match).sort((a,b)=>
-   (locationPoint?distance(a)-distance(b):0)
-   ||(a.event_date||"9999").localeCompare(b.event_date||"9999")
-   ||((times(a)[0]??1500)-(times(b)[0]??1500))
- );
-
- $("heading").textContent=view==="Weekend"
- ?"This weekend"
- :view==="Free"
- ?"Free events"
- :view==="All"
- ?"All events"
- :view;
-
+ const rows=view==="Spots"?ATTRACTIONS:view==="Saved"?Object.keys(saved).map(k=>available.get(k)||saved[k]):Array.from(unique.values());
+ displayed=rows.filter(match).sort((a,b)=>(a.event_date||"9999").localeCompare(b.event_date||"9999")||((times(a)[0]??1500)-(times(b)[0]??1500))||(locationPoint?distance(a)-distance(b):0)||a.title.localeCompare(b.title));
+ $("heading").textContent=view==="Weekend"?"This weekend":view==="Free"?"Free events":view==="All"?"All events":view;
  $("count").textContent=displayed.length+(view==="Spots"?" spots":" events");
-
  let last="",output="";
-
  displayed.slice(0,limit).forEach((e,i)=>{
-   let group=e.event_date?pretty(e.event_date):"Recurring or undated";
-
-   if(!["Spots","Today","Tonight","Tomorrow"].includes(view)&&group!==last&&!locationPoint){
-     output+="<h2>"+esc(group)+"</h2>";
-     last=group
-   }
-
-   output+=card(e,i)
+ let group=e.event_date?pretty(e.event_date):"Recurring or undated";
+ if(!["Spots","Today","Tonight","Tomorrow"].includes(view)&&group!==last){output+="<h2>"+esc(group)+"</h2>";last=group}
+ output+=card(e,i)
  });
-
- if(displayed.length>limit){
-   output+='<button id="more">Show more</button>'
- }
-
- $("cards").innerHTML=output||'<div class="empty">'+(
-   busy&&!events.length
-   ?"Loading events…"
-   :view==="Saved"
-   ?"Save an event with ♡ to keep it on this device."
-   :"No matches here. Try All or clear the filters."
- )+'</div>';
-
- if($("more")){
-   $("more").onclick=()=>{
-     limit+=40;
-     render(true)
-   }
- }
-
- pins()
+ if(displayed.length>limit)output+='<button id="more">Show more</button>';
+ $("cards").innerHTML=output||'<div class="empty">'+(busy&&!events.length?"Loading events…":view==="Saved"?"Save an event with ♡ to keep it on this device.":"No matches here. Try All or clear the filters.")+'</div>';
+ if($("more"))$("more").onclick=()=>{limit+=40;render(true)};
+ pins();observeWeather()
 }
-
-let restoreY=0;
-
-function toggleMap(open){
- if(open&&!document.body.classList.contains("mapping")){
-   restoreY=window.scrollY
- }
-
- document.body.classList.toggle("mapping",open);
-
- $("switch").textContent=open?"List":"Map";
-
- if(open){
-   $("map").scrollIntoView({block:"center"});
-   setTimeout(fit,60)
- }else{
-   window.scrollTo(0,restoreY)
- }
-}
-
-$("fit").onclick=fit;
-
-$("switch").onclick=()=>toggleMap(!document.body.classList.contains("mapping"));
-
-$("cards").addEventListener("error",ev=>{
- if(ev.target.tagName==="IMG"){
-   ev.target.parentElement.classList.remove("has");
-   ev.target.remove()
- }
-},true);
-
-$("cards").onkeydown=e=>{
- if(e.target.tagName==="IMG"&&["Enter"," "].includes(e.key)){
-   e.preventDefault();
-   e.target.click()
- }
-};
-
+let restoreY=0;function toggleMap(open){if(open&&!document.body.classList.contains("mapping"))restoreY=window.scrollY;document.body.classList.toggle("mapping",open);$("switch").textContent=open?"List":"Map";if(open){$("map").scrollIntoView({block:"center"});setTimeout(fit,60)}else window.scrollTo(0,restoreY)}
+$("fit").onclick=fit;$("switch").onclick=()=>toggleMap(!document.body.classList.contains("mapping"));
+$("cards").addEventListener("error",ev=>{if(ev.target.tagName==="IMG"){ev.target.parentElement.classList.remove("has");ev.target.remove()}},true);
+$("cards").onkeydown=e=>{if(e.target.tagName==="IMG"&&["Enter"," "].includes(e.key)){e.preventDefault();e.target.click()}};
 function calendar(e){
- const clean=v=>String(v||"")
- .replace(/\\/g,"\\\\")
- .replace(/\r?\n|\r/g,"\\n")
- .replace(/[,;]/g,"\\$&");
-
+ const clean=v=>String(v||"").replace(/\\/g,"\\\\").replace(/\r?\n|\r/g,"\\n").replace(/[,;]/g,"\\$&");
  const compact=s=>s.replace(/[-:]/g,"").replace(" ","T");
-
  const [start,finish]=times(e),d=e.event_date;
-
- const lines=[
-   "BEGIN:VCALENDAR",
-   "VERSION:2.0",
-   "PRODID:-//MKE Events//Milwaukee//EN",
-   "BEGIN:VEVENT",
-   "UID:"+encodeURIComponent(key(e))+"@mke.local",
-   "DTSTAMP:"+new Date().toISOString().replace(/[-:]/g,"").split(".")[0]+"Z"
- ];
-
- if(start===null){
-   lines.push(
-     "DTSTART;VALUE=DATE:"+compact(d),
-     "DTEND;VALUE=DATE:"+compact(day(1,d))
-   )
- }else{
-   lines.push("DTSTART;TZID=America/Chicago:"+compact(stamp(d,start))+"00");
-
-   if(finish!==null){
-     lines.push("DTEND;TZID=America/Chicago:"+compact(stamp(d,finish))+"00")
-   }
+ const lines=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//MKE Events//Milwaukee//EN","BEGIN:VEVENT","UID:"+encodeURIComponent(key(e))+"@mke.local","DTSTAMP:"+new Date().toISOString().replace(/[-:]/g,"").split(".")[0]+"Z"];
+ if(start===null)lines.push("DTSTART;VALUE=DATE:"+compact(d),"DTEND;VALUE=DATE:"+compact(day(1,d)));
+ else{
+ lines.push("DTSTART;TZID=America/Chicago:"+compact(stamp(d,start))+"00");
+ if(finish!==null)lines.push("DTEND;TZID=America/Chicago:"+compact(stamp(d,finish))+"00")
  }
-
- lines.push(
-   "SUMMARY:"+clean(e.title),
-   "LOCATION:"+clean(privateEvent(e)?"See organizer":e.venue),
-   "DESCRIPTION:"+clean([
-     e.date_text,
-     e.summary,
-     link(e)||schedule(e)
-   ].filter(Boolean).join("\n")),
-   "END:VEVENT",
-   "END:VCALENDAR"
- );
-
- const body=lines.map(line=>{
-   let n=0,out="";
-
-   for(const c of line){
-     let size=new TextEncoder().encode(c).length;
-
-     if(n+size>74){
-       out+="\r\n ";
-       n=1
-     }
-
-     out+=c;
-     n+=size
-   }
-
-   return out
- }).join("\r\n")+"\r\n";
-
- const a=document.createElement("a");
-
- a.href=URL.createObjectURL(
-   new Blob([body],{type:"text/calendar;charset=utf-8"})
- );
-
- a.download="MKE-"+d+".ics";
-
- document.body.append(a);
- a.click();
- a.remove();
-
- setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+ lines.push("SUMMARY:"+clean(e.title),"LOCATION:"+clean(privateEvent(e)?"See organizer":e.venue),"DESCRIPTION:"+clean([e.date_text,e.summary,link(e)||schedule(e)].filter(Boolean).join("\n")),"END:VEVENT","END:VCALENDAR");
+ const body=lines.map(line=>{let n=0,out="";for(const c of line){let size=new TextEncoder().encode(c).length;if(n+size>74){out+="\r\n ";n=1}out+=c;n+=size}return out}).join("\r\n")+"\r\n";
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([body],{type:"text/calendar;charset=utf-8"}));a.download="MKE-"+d+".ics";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
-
 $("cards").onclick=async ev=>{
- const el=ev.target.closest("[data-action]");
-
- if(!el)return;
-
+ const el=ev.target.closest("[data-action]");if(!el)return;
  const e=displayed[+el.closest("article").dataset.index],k=key(e);
-
  switch(el.dataset.action){
-
- case "zoom":
-   $("large").src=el.src;
-   $("viewer").showModal();
-   break;
-
+ case "zoom":$("large").src=el.src;$("viewer").showModal();break;
  case "save":{
-   const next={...saved};
-
-   if(next[k]){
-     delete next[k]
-   }else{
-     next[k]=e
-   }
-
-   if(!write("mke-stars-v4",next)){
-     notice("Storage unavailable. Could not save.");
-     return
-   }
-
-   saved=next;
-
-   notice(saved[k]?"Saved on this device":"Removed from saved");
-
-   if(view==="Saved"){
-     render(true)
-   }else{
-     el.textContent=saved[k]?"♥ Saved":"♡ Save";
-     el.classList.toggle("saved",!!saved[k]);
-     el.setAttribute("aria-pressed",!!saved[k])
-   }
-
-   break
- }
-
- case "pin":
-   if(!map){
-     notice("Map unavailable");
-     break
-   }
-
-   if(innerWidth<=940)toggleMap(true);
-
-   setTimeout(()=>{
-     map.invalidateSize();
-     map.setView([e.lat,e.lng],15,{animate:false});
-     markers.get(k)?.openPopup()
-   },120);
-
-   break;
-
- case "calendar":
-   calendar(e);
-   break;
-
+ const next={...saved};if(next[k])delete next[k];else next[k]=e;
+ if(!write("mke-stars-v4",next)){notice("Storage unavailable. Could not save.");return}
+ saved=next;notice(saved[k]?"Saved on this device":"Removed from saved");
+ if(view==="Saved")render(true);else{el.textContent=saved[k]?"♥ Saved":"♡ Save";el.classList.toggle("saved",!!saved[k]);el.setAttribute("aria-pressed",!!saved[k])}
+ break}
+ case "pin":if(!map){notice("Map unavailable");break}if(innerWidth<=940)toggleMap(true);
+ setTimeout(()=>{map.invalidateSize();map.setView([e.lat,e.lng],15,{animate:false});markers.get(k)?.openPopup()},120);break;
+ case "calendar":calendar(e);break;
  case "share":{
-   const text=[
-     e.title,
-     e.date_text||e.hours,
-     privateEvent(e)?"See organizer":e.venue,
-     link(e)||schedule(e)
-   ].filter(Boolean).join("\n");
-
-   try{
-     if(navigator.share){
-       await navigator.share({title:e.title,text})
-     }else{
-       await navigator.clipboard.writeText(text);
-       notice("Copied event")
-     }
-   }catch(err){
-     if(err.name!=="AbortError")window.prompt("Copy event",text)
-   }
-
-   break
- }
-
+ const text=[e.title,e.date_text||e.hours,privateEvent(e)?"See organizer":e.venue,link(e)||schedule(e)].filter(Boolean).join("\n");
+ try{if(navigator.share)await navigator.share({title:e.title,text});else{await navigator.clipboard.writeText(text);notice("Copied event")}}
+ catch(err){if(err.name!=="AbortError")window.prompt("Copy event",text)}
+ break}
  }
 };
-
 $("near").onclick=()=>{
- if(locationPoint){
-   locationPoint=null;
-   render();
-   return
- }
-
- if(!navigator.geolocation){
-   notice("Location unavailable");
-   return
- }
-
- navigator.geolocation.getCurrentPosition(
-   p=>{
-     locationPoint=[p.coords.latitude,p.coords.longitude];
-     render()
-   },
-   ()=>notice("Location unavailable. Check browser permissions."),
-   {timeout:9000,maximumAge:60000}
- )
+ if(locationPoint){locationPoint=null;render();return}
+ if(!navigator.geolocation){notice("Location unavailable");return}
+ navigator.geolocation.getCurrentPosition(p=>{locationPoint=[p.coords.latitude,p.coords.longitude];render()},()=>notice("Location unavailable. Check browser permissions."),{timeout:9000,maximumAge:60000})
 };
-
-$("reset").onclick=clear;
-
-$("q").oninput=()=>render();
-
-$("cost").onchange=()=>render();
-
+$("reset").onclick=clear;$("q").oninput=()=>render();$("cost").onchange=()=>render();
 async function load(){
- if(busy)return;
-
- busy=true;
-
- $("refresh").disabled=true;
-
- $("warning").hidden=true;
-
- $("status").textContent="Refreshing…";
-
+ if(busy)return;busy=true;$("refresh").disabled=true;$("warning").hidden=true;$("status").textContent="Refreshing…";
  try{
-   const byId=new Map();
-
-   for(let offset=0;;){
-     const params=new URLSearchParams({
-       select:"*",
-       or:"(event_date.gte."+day(-1)+",event_date.is.null)",
-       order:"event_date.asc.nullslast,id.asc",
-       limit:"400",
-       offset:String(offset)
-     });
-
-     const response=await fetch(
-       SUPABASE_URL+"/rest/v1/events?"+params,
-       {
-         headers:{apikey:SUPABASE_PUBLISHABLE_KEY},
-         cache:"no-store",
-         signal:AbortSignal.timeout(20000)
-       }
-     );
-
-     if(!response.ok)throw Error("HTTP "+response.status);
-
-     const data=await response.json();
-
-     if(!data.length)break;
-
-     const size=byId.size;
-
-     for(const e of data)byId.set(e.id,e);
-
-     if(size===byId.size)throw Error("Pagination failed");
-
-     offset+=data.length
-   }
-
-   events=Array.from(byId.values());
-
-   const time=Date.now();
-
-   write("mke-list-v4",{time,events});
-
-   $("status").textContent="Fetched "+new Date(time).toLocaleTimeString(
-     "en-US",
-     {
-       timeZone:tz,
-       hour:"numeric",
-       minute:"2-digit"
-     }
-   )+" CT";
-
+ const byId=new Map();
+ for(let offset=0;;){
+ const params=new URLSearchParams({select:"*",or:"(event_date.gte."+day(-1)+",event_date.is.null)",order:"event_date.asc.nullslast,id.asc",limit:"400",offset:String(offset)});
+ const response=await fetch(SUPABASE_URL+"/rest/v1/events?"+params,{headers:{apikey:SUPABASE_PUBLISHABLE_KEY},cache:"no-store",signal:AbortSignal.timeout(20000)});
+ if(!response.ok)throw Error("HTTP "+response.status);
+ const data=await response.json();if(!data.length)break;
+ const size=byId.size;for(const e of data)byId.set(e.id,e);
+ if(size===byId.size)throw Error("Pagination failed");offset+=data.length
+ }
+ events=Array.from(byId.values());const time=Date.now();write("mke-list-v4",{time,events});
+ $("status").textContent="Fetched "+new Date(time).toLocaleTimeString("en-US",{timeZone:tz,hour:"numeric",minute:"2-digit"})+" CT";
  }catch(err){
-   $("warning").hidden=false;
-
-   $("warning").textContent=events.length
-   ?"Refresh failed. Showing stored listings. Check dates with the organizer."
-   :"Could not load events. Check your connection and refresh.";
-
-   $("status").textContent="Refresh failed"
-
- }finally{
-   busy=false;
-   $("refresh").disabled=false;
-   render()
- }
+ $("warning").hidden=false;$("warning").textContent=events.length?"Refresh failed. Showing stored listings. Check dates with the organizer.":"Could not load events. Check your connection and refresh.";
+ $("status").textContent="Refresh failed"
+ }finally{busy=false;$("refresh").disabled=false;render()}
 }
-
 $("refresh").onclick=load;
-
 events=read("mke-list-v4",{}).events||[];
-
-render();
-
-load();
-
-let lastDay=day();
-
-document.addEventListener("visibilitychange",()=>{
- if(!document.hidden){
-   if(day()!==lastDay){
-     lastDay=day();
-     load()
-   }else{
-     render(true)
-   }
- }
-});
-
-if("serviceWorker" in navigator){
- navigator.serviceWorker.register("./sw.js",{
-   updateViaCache:"none"
- }).catch(()=>notice("Offline mode unavailable"))
-}
-</script>
-</body>
-</html>
+render();load();
+let lastDay=day(),lastMinute=now();
+setInterval(()=>{
+ if(document.hidden||lastMinute===now())return;
+ lastMinute=now();
+ if(lastDay!==day()){lastDay=day();render();load()}
+ document.querySelectorAll("article.card").forEach(el=>{
+ const node=el.querySelector(".timing"),e=displayed[+el.dataset.index];
+ if(node&&e)node.outerHTML=timing(e)
+ });
+observeWeather();
+},10000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){if(day()!==lastDay){lastDay=day();load()}else render(true)}});
+if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).catch(()=>notice("Offline mode unavailable"));
+</script></body></html>
