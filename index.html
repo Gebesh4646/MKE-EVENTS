@@ -12,371 +12,111 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
   <style>
-    :root {
-      /* Milwaukee Bucks Away (Icon) Jersey Palette */
-      --bg: #05110A;
-      --surface: #0A1E13;
-      --surface-2: #112E1E;
-      --border: #1E4730;
-      --bucks-green: #00471B;
-      --bucks-green-bright: #007A33;
-      --cream: #EEE1C6;
-      --cream-soft: rgba(238, 225, 198, 0.14);
-      --lakes-blue: #0077C0;
-      --lakes-blue-bright: #38BDF8;
-      --lakes-glow: rgba(0, 119, 192, 0.45);
-      --text: #F5EFE2;
-      --muted: #8FA899;
-      --red: #FB7185;
-      --red-bg: rgba(244, 63, 94, 0.16);
-      --amber: #FBBF24;
-      --amber-bg: rgba(245, 158, 11, 0.16);
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.5;
-      min-height: 100vh;
-    }
-
-    /* Header */
-    header {
-      background: rgba(5, 17, 10, 0.92);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border-bottom: 1px solid var(--border);
-      position: sticky;
-      top: 0;
-      z-index: 600;
-      padding: 12px 16px 10px;
-    }
-    .container { max-width: 1320px; margin: 0 auto; }
-    .top-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
-    .brand { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-    .brand-dot {
-      width: 10px; height: 10px; border-radius: 50%;
-      background: var(--cream);
-      box-shadow: 0 0 10px rgba(238, 225, 198, 0.65);
-    }
-    h1 { font-size: 1.18rem; font-weight: 800; letter-spacing: -0.02em; color: var(--cream); white-space: nowrap; }
-    .top-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
-    .count { font-size: 0.78rem; color: var(--muted); font-weight: 600; white-space: nowrap; }
-    .icon-btn {
-      display: none;
-      align-items: center; justify-content: center;
-      width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
-      border: 1px solid var(--border); background: var(--surface);
-      color: var(--cream); font-size: 0.9rem; cursor: pointer;
-    }
-
-    .controls-row { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
-    .nav-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; flex: 1; min-width: 260px; max-width: 520px; }
-    .nav-btn {
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--muted);
-      padding: 8px 6px;
-      border-radius: 10px;
-      font-size: 0.82rem;
-      font-weight: 700;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-    .nav-btn:hover { color: var(--cream); border-color: var(--bucks-green-bright); }
-    .nav-btn.active { background: var(--cream); color: #05110A; border-color: var(--cream); }
-    .nav-btn.today-btn.active { background: var(--bucks-green-bright); color: var(--cream); border-color: var(--cream); box-shadow: 0 0 14px rgba(0, 122, 51, 0.45); }
-    .nav-btn.free-btn.active { background: var(--lakes-blue); color: #fff; border-color: var(--lakes-blue-bright); box-shadow: 0 0 14px var(--lakes-glow); }
-
-    .search-wrap { flex: 1; min-width: 220px; max-width: 420px; }
-    #search {
-      width: 100%;
-      padding: 9px 13px;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      font-size: 0.9rem;
-      background: var(--surface);
-      color: var(--text);
-      outline: none;
-    }
-    #search::placeholder { color: #5f7a6a; }
-    #search:focus { border-color: var(--cream); box-shadow: 0 0 0 3px var(--cream-soft); }
-
-    .pills { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
-    .pills::-webkit-scrollbar { display: none; }
-    .pill {
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--muted);
-      padding: 5px 12px;
-      border-radius: 999px;
-      font-size: 0.8rem;
-      font-weight: 600;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: all 0.15s ease;
-    }
-    .pill:hover { color: var(--cream); }
-    .pill.active { background: var(--cream); color: #05110A; border-color: var(--cream); font-weight: 800; }
-
-    /* Live Music Sub-Genre Bar */
-    .genre-pills {
-      display: none;
-      gap: 6px;
-      overflow-x: auto;
-      margin-top: 8px;
-      padding-top: 8px;
-      border-top: 1px solid rgba(30, 71, 48, 0.65);
-      scrollbar-width: none;
-    }
-    .genre-pills::-webkit-scrollbar { display: none; }
-    .genre-pill {
-      border: 1px solid rgba(0, 119, 192, 0.45);
-      background: rgba(0, 119, 192, 0.12);
-      color: #93c5fd;
-      padding: 4px 11px;
-      border-radius: 999px;
-      font-size: 0.76rem;
-      font-weight: 700;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: all 0.15s ease;
-    }
-    .genre-pill:hover { color: #fff; border-color: var(--lakes-blue-bright); }
-    .genre-pill.active { background: var(--lakes-blue); color: #fff; border-color: var(--lakes-blue-bright); box-shadow: 0 0 10px var(--lakes-glow); }
-
-    /* Desktop Split Layout */
-    .layout { display: grid; grid-template-columns: 1fr 440px; gap: 20px; padding: 16px 16px 80px; align-items: start; }
-    .map-panel {
-      position: sticky;
-      top: 165px;
-      height: calc(100vh - 185px);
-      border-radius: 16px;
-      overflow: hidden;
-      border: 1px solid var(--border);
-      background: #0c1711;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
-    }
-    #map { width: 100%; height: 100%; background: #0c1711; }
-
-    /* Floating Mobile List/Map Toggle */
-    #mobile-view-toggle {
-      display: none;
-      position: fixed;
-      bottom: max(20px, env(safe-area-inset-bottom));
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 900;
-      background: var(--bucks-green-bright);
-      color: var(--cream);
-      border: 1.5px solid var(--cream);
-      padding: 12px 24px;
-      border-radius: 999px;
-      font-size: 0.9rem;
-      font-weight: 800;
-      cursor: pointer;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.7);
-      align-items: center;
-      gap: 8px;
-    }
-
-    @media (max-width: 960px) {
-      .icon-btn { display: inline-flex; }
-      .search-wrap { display: none; width: 100%; max-width: none; }
-      .search-wrap.open { display: block; }
-      .nav-tabs { max-width: none; }
-      .layout { display: block; padding: 12px 12px 88px; }
-      .map-panel {
-        display: none;
-        position: fixed;
-        top: 140px; left: 0; right: 0; bottom: 0;
-        height: auto;
-        border-radius: 0;
-        border: none;
-        z-index: 500;
-      }
-      body.mobile-map-open .map-panel { display: block; }
-      body.mobile-map-open #main-content { display: none; }
-      #mobile-view-toggle { display: inline-flex; }
-    }
-
-    /* Section Headings & Cards */
-    .section-heading {
-      font-size: 0.78rem;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--cream);
-      margin: 22px 0 10px;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .section-heading:first-child { margin-top: 2px; }
-    .grid { display: flex; flex-direction: column; gap: 14px; }
-
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      overflow: hidden;
-      display: flex;
-      flex-direction: row;
-      transition: border-color 0.15s ease;
-    }
-    .card:hover { border-color: var(--bucks-green-bright); }
-    .card.is-passed { opacity: 0.58; }
-
-    .card-media {
-      position: relative;
-      width: 165px;
-      min-height: 165px;
-      flex-shrink: 0;
-      background: var(--surface-2);
-    }
-    .card-thumb { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .card-body { padding: 14px 16px; flex: 1; min-width: 0; display: flex; flex-direction: column; }
-
-    @media (max-width: 600px) {
-      .card { flex-direction: column; }
-      .card-media { width: 100%; height: 190px; min-height: 190px; }
-    }
-
-    .badges { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
-    .badge {
-      font-size: 0.7rem; font-weight: 700; padding: 3px 8px; border-radius: 999px;
-      background: var(--surface-2); color: var(--cream); border: 1px solid var(--border);
-    }
-    .badge.genre { background: rgba(0, 119, 192, 0.22); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.35); }
-    .badge.verified { background: rgba(0, 122, 51, 0.28); color: #6ee7b7; border-color: rgba(110, 231, 183, 0.3); }
-    .badge.community { background: rgba(238, 225, 198, 0.08); color: var(--muted); border-color: transparent; }
-    .badge.attraction { background: rgba(0, 119, 192, 0.25); color: #7dd3fc; border-color: rgba(125, 211, 252, 0.3); }
-    .badge.passed { background: var(--red-bg); color: var(--red); border-color: rgba(251, 113, 133, 0.3); }
-    .badge.tomorrow { background: var(--amber-bg); color: var(--amber); border-color: rgba(251, 191, 36, 0.3); }
-    .badge.today-tag { background: var(--bucks-green-bright); color: var(--cream); border-color: var(--cream); }
-    .price {
-      margin-left: auto;
-      font-size: 0.75rem; font-weight: 800;
-      color: var(--cream); background: var(--bucks-green);
-      padding: 3px 10px; border-radius: 999px;
-      border: 1px solid rgba(238, 225, 198, 0.35);
-    }
-
-    .title { font-size: 1.06rem; font-weight: 800; color: var(--cream); margin-bottom: 4px; letter-spacing: -0.01em; line-height: 1.3; }
-    .meta { font-size: 0.84rem; color: var(--muted); margin-bottom: 8px; }
-    .summary { font-size: 0.88rem; color: #d6dfd9; margin-bottom: 14px; line-height: 1.45; }
-
-    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; }
-    .btn {
-      display: inline-flex; align-items: center; gap: 5px;
-      font-size: 0.8rem; font-weight: 700; padding: 8px 12px;
-      border-radius: 10px; text-decoration: none; cursor: pointer;
-      border: 1px solid var(--border); background: var(--surface-2); color: var(--cream);
-      transition: all 0.15s ease;
-    }
-    .btn:hover:not(:disabled) { border-color: var(--cream); background: #173d28; }
-    .btn.primary { background: var(--bucks-green-bright); color: var(--cream); border-color: var(--cream); }
-    .btn.primary:hover { background: var(--bucks-green); }
-    .btn:disabled { opacity: 0.38; cursor: not-allowed; }
-
-    .status { text-align: center; padding: 44px 16px; color: var(--muted); font-size: 0.92rem; }
-    .error { background: var(--red-bg); color: var(--red); border: 1px solid rgba(251, 113, 133, 0.35); padding: 14px; border-radius: 12px; font-size: 0.9rem; }
-
-    /* Glowing Bucks Map Pins */
-    .glow-pin {
-      width: 16px; height: 16px; border-radius: 50%;
-      background: var(--cream);
-      border: 2.5px solid var(--bucks-green);
-      box-shadow: 0 0 0 3px rgba(0, 122, 51, 0.45), 0 0 12px rgba(238, 225, 198, 0.7);
-    }
-    .glow-pin.passed-pin {
-      background: var(--red);
-      border-color: #05110A;
-      box-shadow: 0 0 0 3px rgba(251, 113, 133, 0.25), 0 0 10px var(--red);
-    }
-    .glow-pin.att-pin {
-      background: var(--lakes-blue-bright);
-      border-color: #05110A;
-      box-shadow: 0 0 0 3px var(--lakes-glow), 0 0 12px var(--lakes-blue-bright);
-    }
-
-    /* Dark Mode Leaflet Popups & Controls */
-    .leaflet-popup-content-wrapper, .leaflet-popup-tip {
-      background: #0A1E13 !important;
-      color: var(--text) !important;
-      border: 1px solid var(--border);
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.75) !important;
-    }
-    .leaflet-popup-close-button { color: var(--cream) !important; }
-    .leaflet-control-zoom a {
-      background: #0A1E13 !important; color: var(--cream) !important;
-      border-color: var(--border) !important;
-    }
-    .leaflet-control-attribution { background: rgba(5, 17, 10, 0.8) !important; color: #6c8777 !important; }
-    .leaflet-control-attribution a { color: var(--cream) !important; }
-
-    .popup-card { width: 228px; font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif; }
-    .popup-poster { width: 228px; height: 122px; object-fit: cover; border-radius: 8px; margin-bottom: 8px; display: block; background: var(--surface-2); }
-    .popup-title { font-size: 0.92rem; font-weight: 800; color: var(--cream); margin-bottom: 3px; line-height: 1.3; }
-    .popup-meta { font-size: 0.77rem; color: var(--muted); margin-bottom: 10px; line-height: 1.35; }
-    .popup-links { display: flex; gap: 6px; flex-wrap: wrap; }
-    .popup-btn {
-      display: inline-block; font-size: 0.75rem; font-weight: 700; padding: 6px 10px;
-      border-radius: 7px; text-decoration: none; border: 1px solid var(--border);
-      color: var(--cream) !important; background: var(--surface-2);
-    }
-    .popup-btn.primary { background: var(--bucks-green-bright); color: var(--cream) !important; border-color: var(--cream); }
-  </style>
-</head>
+:root{color-scheme:dark;--paper:#f5ecd5;--foam:#b9dcc1;--field:#071811;--card:#0d251b;--line:#284638;--dim:#aec1b6;--lime:#ceef94;--sky:#95cce3}
+*{box-sizing:border-box}
+body{margin:0;background:var(--field);color:var(--paper);font:15px/1.45 system-ui,-apple-system,sans-serif}
+button,input,select,a{font:inherit;color:inherit;touch-action:manipulation}
+button,select,a{cursor:pointer}
+a{text-decoration:none}
+button,select,input,.action{background:#112c20;border:1px solid var(--line);border-radius:10px;padding:9px 13px;font-size:14px;font-weight:600}
+button:hover,a:hover{border-color:var(--foam);color:white}
+:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+[hidden]{display:none!important}
+.wrap{max-width:1410px;margin:auto;padding:0 4%}
+header{padding-top:calc(16px + env(safe-area-inset-top));border-bottom:1px solid var(--line);background:#0b2017}
+.row,.actions,.meta,.pills{display:flex;align-items:center;gap:9px}
+.row{justify-content:space-between}
+.brand{font-size:22px;letter-spacing:-1px;font-weight:850;display:flex;align-items:center;gap:9px}
+.brand span{color:var(--lime);font:italic 26px Georgia}
+.brand svg{width:36px;height:36px}
+#date{font-size:13px;color:var(--dim);margin-right:auto;margin-left:14px}
+input{font-weight:400;width:min(320px,32vw);font-size:16px;min-width:0}
+nav,.pills{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent;white-space:nowrap}
+nav{display:flex;gap:22px;margin-top:12px}
+nav button{border:0;background:none;padding:12px 0;border-radius:0;color:var(--dim);border-bottom:3px solid transparent}
+nav .on{border-color:var(--lime);color:var(--lime)}
+.filters{padding:16px 0 6px}
+.pills{padding:3px 1px 7px}
+.pills button{border-radius:24px;font-size:13px}
+.pills .on,.primary{background:var(--lime);color:#132410;border-color:var(--lime)}
+.primary:hover,.pills .on:hover{background:var(--paper);color:var(--field)}
+#topics button{background:none;border:1px dashed var(--line);color:var(--foam)}
+#topics button.on{color:var(--field);background:var(--sky)}
+#genres .on{background:var(--sky)}
+.tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:5px 0 12px}
+.tools>*{font-size:13px}
+#status{color:var(--dim);font-size:12px;margin-left:auto}
+.layout{display:grid;grid-template-columns:minmax(0,1.42fr) minmax(325px,1fr);gap:24px;margin-bottom:80px}
+h1{font:normal clamp(30px,3vw,43px)/1.2 Georgia,serif;letter-spacing:-1.2px;margin:10px 0 16px}
+#count,.sub{color:var(--dim);font-size:13px}
+h2{font-size:12px;color:var(--foam);text-transform:uppercase;letter-spacing:1.5px;margin:18px 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;display:flex;overflow:hidden;margin-bottom:14px;position:relative}
+.poster{flex:0 0 29%;min-width:0;background:linear-gradient(145deg,#213f30,#163428);position:relative;display:grid;place-content:center;text-align:center}
+.poster strong{font:normal 45px Georgia}
+.poster small{color:var(--foam);letter-spacing:2px;font-weight:700}
+.poster img{position:absolute;width:100%;height:100%;inset:0;object-fit:contain;background:#07120d}
+.poster.has{cursor:zoom-in}
+.body{padding:16px;flex:1;min-width:0;overflow-wrap:anywhere}
+.meta{flex-wrap:wrap;font-size:12px;color:var(--lime);font-weight:650;gap:6px}
+.meta span{color:var(--sky)}
+.meta b{margin-left:auto;color:var(--paper)}
+h3{font-size:20px;line-height:1.23;margin:9px 0;letter-spacing:-.45px}
+.when{font-size:14px;font-weight:650;color:var(--foam)}
+.where{font-size:14px;color:#d9dfd5}
+p{font-size:14px;color:#c3d0c7;margin:10px 0 12px}
+.actions{flex-wrap:wrap;gap:6px;margin-top:12px}
+.actions>*{padding:8px 10px;font-size:13px}
+.saved{color:var(--lime)}
+aside{position:sticky;top:14px;border-radius:16px;overflow:hidden;border:1px solid var(--line);align-self:start;margin-top:10px;background:var(--card)}
+#map{height:clamp(380px,72vh,950px);background:#192621}
+aside>.row{padding:12px}
+.pin{border-radius:50%;background:var(--lime);color:#0b2314;border:2px solid #163427;box-shadow:0 2px 8px #0007;display:grid;place-items:center;font-weight:800}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--card);color:var(--paper)}
+.leaflet-popup-content{max-height:300px;overflow:auto}
+.leaflet-popup-content a{color:var(--lime);display:block}
+.pop{padding:10px 0;border-bottom:1px solid var(--line)}
+#switch{display:none}
+#notice{position:fixed;bottom:85px;left:50%;transform:translateX(-50%);padding:12px;background:var(--paper);color:var(--field);border-radius:10px;z-index:2000}
+dialog{background:var(--card);border:1px solid var(--line);border-radius:14px;max-width:95vw;max-height:94vh;text-align:right}
+dialog img{display:block;max-width:86vw;max-height:77vh;margin-top:10px}
+dialog::backdrop{background:#000b}
+.empty{border:1px dashed var(--line);padding:30px;border-radius:14px}
+#warning{color:#ffd692;padding:6px 0}
+@media(max-width:940px){
+.layout{display:block}aside{display:none;position:relative;top:0}body.mapping aside{display:block}body.mapping main{display:none}
+#switch{display:block;position:fixed;bottom:calc(12px + env(safe-area-inset-bottom));right:14px;z-index:1200;box-shadow:0 4px 20px #0009;border-radius:28px;padding:12px 24px}
+#map{height:68dvh}#date{display:none}
+}
+@media(max-width:620px){
+.wrap{padding:0 13px}.head{flex-wrap:wrap}.head input{order:4;width:100%}.brand{margin-right:auto}nav{gap:18px;margin-top:4px}
+.filters{padding-top:9px}.card{flex-direction:column}.poster{min-height:0;flex:auto;display:none}.poster.has{display:block;height:195px}
+.body{padding:14px}#status{width:100%;margin:0}.tools{gap:6px;padding-bottom:2px}.tools>*{padding:8px;font-size:12px}
+.actions>*{min-height:40px;display:inline-flex;align-items:center}h1{margin-bottom:8px}}
+</style></head>
 <body>
-  <header id="site-header">
-    <div class="container">
-      <div class="top-row">
-        <div class="brand">
-          <span class="brand-dot"></span>
-          <h1>MKE Events</h1>
-        </div>
-        <div class="top-right">
-          <span class="count" id="count">Loading...</span>
-          <button class="icon-btn" id="search-toggle" aria-label="Search">🔍</button>
-        </div>
-      </div>
-
-      <div class="controls-row">
-        <nav class="nav-tabs">
-          <button class="nav-btn today-btn active" data-view="today">Today</button>
-          <button class="nav-btn" data-view="all">All</button>
-          <button class="nav-btn free-btn" data-view="free">Free</button>
-          <button class="nav-btn" data-view="attractions">Spots</button>
-        </nav>
-        <div class="search-wrap" id="search-wrap">
-          <input id="search" type="search" placeholder="Search music, sports, yoga, venues..." />
-        </div>
-      </div>
-
-      <div class="pills" id="pills"></div>
-      <div class="genre-pills" id="genre-pills"></div>
-    </div>
-  </header>
-
-  <div class="container layout">
-    <main id="main-content"><div class="status">Loading Milwaukee events...</div></main>
-    <aside class="map-panel" id="map-panel"><div id="map"></div></aside>
-  </div>
-
-  <button id="mobile-view-toggle">🗺️ Map</button>
-
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script>
-    // --- PASTE YOUR SUPABASE PUBLISHABLE KEY BELOW (KEEP STRAIGHT QUOTES) ---
+<header><div class="wrap">
+<div class="row head"><div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#ceef94"/><path d="M7 25V17L14 11V23L20 15L26 21V10L33 17V25 M6 30Q10 27 15 30T25 30T34 30" stroke="#0b2017" stroke-width="3" fill="none"/></svg>MKE <span>Events</span></div><div id="date"></div>
+<input type="search" id="q" placeholder="Search events, artists or venues" aria-label="Search events and spots">
+<button id="refresh">Refresh</button></div><nav id="tabs" aria-label="Browse"></nav>
+</div></header>
+<div class="wrap">
+<section class="filters" aria-label="Event filters">
+<div id="categories" class="pills"></div><div id="genres" class="pills"></div><div id="topics" class="pills"></div>
+<div class="tools"><select id="cost" aria-label="Price"><option value="">Any price</option><option value="0">Free entry</option><option value="10">Under $10</option><option value="20">Under $20</option></select>
+<button id="near">Near me</button><button id="reset">Clear filters</button><span id="status" role="status"></span></div>
+<div id="warning" role="alert" hidden></div></section>
+<div class="layout"><main><div class="row"><h1 id="heading">Today</h1><span id="count"></span></div><div id="cards"></div></main>
+<aside><div class="row"><strong>Milwaukee area</strong><span id="pins" class="sub"></span><button id="fit">Fit all</button></div><div id="map"></div></aside></div>
+</div>
+<button id="switch" class="primary">Map</button><div id="notice" role="status" hidden></div>
+<dialog id="viewer"><button onclick="this.parentNode.close()">Close</button><img alt="Event poster" id="large"></dialog>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
     const SUPABASE_URL = "https://brpbrmnxkmovobymlsms.supabase.co";
     const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_S-TWDp2uZm5B_VB_rHezGw_xv4Cpdrb";
-    // ------------------------------------------------------------------------
 
     const CATEGORIES = ["All", "Sports & Wellness", "Live Music", "Workshops", "Arts & Culture", "Pop-Ups", "Food & Drink", "Kids & Family", "Other"];
-    const MUSIC_GENRES = ["All Genres", "Rock & Indie", "Hip-Hop & R&B", "Electronic & DJ", "Jazz & Blues", "Folk & Country", "Metal & Punk", "Classical & Acoustic", "Other"];
-
+    const MUSIC_GENRES=["All Genres", "Rock & Indie", "Hip-Hop & R&B", "Electronic & DJ", "Jazz & Blues", "Folk & Country", "Metal & Punk", "Classical & Acoustic", "Alternative", "House & Techno", "Latin", "Reggae", "Soul & Funk", "Pop", "Experimental", "Bluegrass", "Other"];
     const ATTRACTIONS = [
       { title: "Pettit National Ice Center", neighborhood: "West Side", hours: "Daily public skating & indoor run/walk track", price: "Paid admission", summary: "Olympic-sized indoor ice oval for public skating, pickup hockey, and year-round indoor running track.", url: "https://www.thepettit.com/public-skating/", lat: 43.0309, lng: -88.0172, isAttraction: true },
       { title: "Mitchell Park Conservatory (The Domes)", neighborhood: "Clarke Square", hours: "Wed–Fri 9am–5pm • Sat–Sun 9am–4pm", price: "$9 Adults", summary: "Three glass domes featuring Desert, Tropical, and Seasonal Floral shows.", url: "https://county.milwaukee.gov/EN/Parks/Explore/The-Domes", lat: 43.0268, lng: -87.9462, isAttraction: true },
@@ -391,393 +131,885 @@
       { title: "Pabst Mansion", neighborhood: "Near West Side", hours: "Thu–Mon 10am–4pm", price: "Paid tours", summary: "1892 Flemish Renaissance Revival mansion built by Captain Frederick Pabst.", url: "https://www.pabstmansion.com/", lat: 43.0389, lng: -87.9383, isAttraction: true }
     ];
 
-    let allEvents = [], activeView = "today", activeCategory = "All", activeGenre = "All Genres", searchQuery = "";
-    const headerEl = document.getElementById("site-header");
-    const mapPanel = document.getElementById("map-panel");
-    const mainEl = document.getElementById("main-content");
-    const pillsEl = document.getElementById("pills");
-    const genrePillsEl = document.getElementById("genre-pills");
-    const countEl = document.getElementById("count");
-    const searchEl = document.getElementById("search");
-    const searchWrap = document.getElementById("search-wrap");
-    const searchToggle = document.getElementById("search-toggle");
-    const mobileToggle = document.getElementById("mobile-view-toggle");
-    const navButtons = document.querySelectorAll(".nav-btn");
+const $=s=>document.getElementById(s),tz="America/Chicago";
 
-    // Esri Dark Gray Canvas + Street Labels (Free, no API key)
-    const map = L.map("map").setView([43.0389, -87.9065], 12);
-    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
-      maxZoom: 16,
-      attribution: "Tiles © Esri"
-    }).addTo(map);
-    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", {
-      maxZoom: 16
-    }).addTo(map);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({
+  "&":"&amp;",
+  "<":"&lt;",
+  ">":"&gt;",
+  '"':"&quot;",
+  "'":"&#39;"
+}[c]));
 
-    const markersLayer = L.layerGroup().addTo(map);
-    const markerById = {};
+const url=v=>{
+  try{
+    const u=new URL(v);
+    return /^https?:$/.test(u.protocol)&&!u.username&&!u.password?u.href:""
+  }catch{return ""}
+};
 
-    function syncMapTop() {
-      if (window.innerWidth <= 960) {
-        mapPanel.style.top = headerEl.offsetHeight + "px";
-      } else {
-        mapPanel.style.top = (headerEl.offsetHeight + 16) + "px";
-        mapPanel.style.height = `calc(100vh - ${headerEl.offsetHeight + 36}px)`;
-      }
-    }
-    window.addEventListener("resize", syncMapTop);
+const clock=new Intl.DateTimeFormat("sv-SE",{
+  timeZone:tz,
+  year:"numeric",
+  month:"2-digit",
+  day:"2-digit",
+  hour:"2-digit",
+  minute:"2-digit",
+  hourCycle:"h23"
+});
 
-    function setMobileMapOpen(open) {
-      document.body.classList.toggle("mobile-map-open", open);
-      mobileToggle.textContent = open ? "📋 List" : "🗺️ Map";
-      syncMapTop();
-      if (open) setTimeout(() => map.invalidateSize(), 60);
-    }
+function now(){
+  return clock.format(new Date()).replace(",","")
+}
 
-    mobileToggle.onclick = () => {
-      setMobileMapOpen(!document.body.classList.contains("mobile-map-open"));
-    };
+function day(n=0,date=now().slice(0,10)){
+  let d=new Date(date+"T12:00:00Z");
+  d.setUTCDate(d.getUTCDate()+n);
+  return d.toISOString().slice(0,10)
+}
 
-    searchToggle.onclick = () => {
-      searchWrap.classList.toggle("open");
-      syncMapTop();
-      if (searchWrap.classList.contains("open")) searchEl.focus();
-    };
+function pretty(d){
+  return new Date(d+"T12:00Z").toLocaleDateString("en-US",{
+    weekday:"short",
+    month:"short",
+    day:"numeric",
+    timeZone:"UTC"
+  })
+}
 
-    function esc(str) {
-      const d = document.createElement("div");
-      d.textContent = String(str || "");
-      return d.innerHTML.replace(/\x22/g, "\x26quot;").replace(/\x27/g, "\x26#39;");
-    }
+const pad=n=>String(n).padStart(2,"0");
 
-    function makePinIcon(item) {
-      let cls = "glow-pin";
-      if (item.isAttraction) cls += " att-pin";
-      else if (item.event_date && isEventPassed(item)) cls += " passed-pin";
-      return L.divIcon({ className: "", html: `<div class="${cls}"></div>`, iconSize: [16, 16], iconAnchor: [8, 8], popupAnchor: [0, -10] });
-    }
+function times(e){
+ const t=(e.date_text||"").toLowerCase()
+ .replace(/\b\d{4}-\d{2}-\d{2}\b/g," ")
+ .replace(/([ap])\.m\.?/g,"$1m")
+ .replace(/\bnoon\b/g,"12pm")
+ .replace(/\bmidnight\b/g,"12am");
 
-    function buildPopupHtml(item) {
-      const detailUrl = item.source_url || item.url || "";
-      const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((item.venue || item.title) + ", Milwaukee, WI")}`;
-      const posterHtml = item.image_url
-        ? `<img class="popup-poster" src="${esc(item.image_url)}" alt="" onerror="this.remove()" />`
-        : "";
-      const passedNote = item.event_date && isEventPassed(item) ? " (Passed)" : "";
-      const metaLine = [item.date_text || item.hours, item.venue || item.neighborhood].filter(Boolean).join(" • ");
-      const detailsBtn = detailUrl
-        ? `<a class="popup-btn primary" href="${esc(detailUrl)}" target="_blank" rel="noopener">Event Details ↗</a>`
-        : "";
-      return `
-        <div class="popup-card">
-          ${posterHtml}
-          <div class="popup-title">${esc(item.title)}${passedNote}</div>
-          <div class="popup-meta">${esc(metaLine)}</div>
-          <div class="popup-links">
-            ${detailsBtn}
-            <a class="popup-btn" href="${mapsUrl}" target="_blank" rel="noopener">🗺️ Map ↗</a>
-          </div>
-        </div>`;
-    }
+ const parse=(h,m,a)=>(+h%12+(a==="pm"?12:0))*60+(+m||0);
 
-    function focusOnPin(id, item) {
-      if (item.lat == null || item.lng == null) return;
-      if (window.innerWidth <= 960) setMobileMapOpen(true);
-      setTimeout(() => {
-        map.invalidateSize();
-        map.flyTo([item.lat, item.lng], 15, { duration: 0.6 });
-        if (markerById[id]) {
-          markerById[id].openPopup();
-        } else {
-          L.popup({ maxWidth: 260, minWidth: 228 })
-            .setLatLng([item.lat, item.lng])
-            .setContent(buildPopupHtml(item))
-            .openOn(map);
-        }
-      }, window.innerWidth <= 960 ? 90 : 0);
-    }
+ const range=t.match(/\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(am|pm)?\s*(?:–|—|-|to)\s*(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(am|pm)\b/);
 
-    function updateMapPins(items) {
-      markersLayer.clearLayers();
-      Object.keys(markerById).forEach(k => delete markerById[k]);
-      items.forEach(item => {
-        if (item.lat == null || item.lng == null) return;
-        const m = L.marker([item.lat, item.lng], { icon: makePinIcon(item) }).addTo(markersLayer);
-        m.bindPopup(buildPopupHtml(item), { maxWidth: 260, minWidth: 228 });
-        markerById[item.id || item.title] = m;
-      });
-    }
+ if(range){
+   let [,h,m,a,k,l,b]=range;
+   let end=parse(k,l,b),start=parse(h,m,a||b);
+   if(!a&&start>end)start=(start+720)%1440;
+   return [start,end+(end<start?1440:0)]
+ }
 
-    function getDateOffsetISO(days) {
-      const d = new Date();
-      d.setDate(d.getDate() + days);
-      const pad = n => String(n).padStart(2, "0");
-      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-    }
+ const single=t.match(/\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(am|pm)\b/);
 
-    function getTodayISO() { return getDateOffsetISO(0); }
-    function getTomorrowISO() { return getDateOffsetISO(1); }
+ if(single)return [parse(...single.slice(1)),null];
 
-    function parseEndDateTime(ev) {
-      if (!ev.event_date || !/^\d{4}-\d{2}-\d{2}$/.test(ev.event_date)) return null;
-      const [y, m, d] = ev.event_date.split("-").map(Number);
-      const text = (ev.date_text || "").toLowerCase();
-      if (!text || text.includes("all day")) return new Date(y, m - 1, d, 23, 59, 59);
+ const military=t.match(/\b([01]\d|2[0-3]):([0-5]\d)\b/);
 
-      const matches = [...text.matchAll(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)/gi)];
-      if (!matches.length) return new Date(y, m - 1, d, 23, 59, 59);
+ return [military?+military[1]*60+ +military[2]:null,null]
+}
 
-      const last = matches[matches.length - 1];
-      let hr = parseInt(last[1], 10);
-      const min = parseInt(last[2] || "0", 10);
-      const mer = last[3].toLowerCase();
-      if (mer === "pm" && hr !== 12) hr += 12;
-      if (mer === "am" && hr === 12) hr = 0;
+function stamp(d,m){
+  return day(Math.floor(m/1440),d)+" "+pad(Math.floor(m/60)%24)+":"+pad(m%60)
+}
 
-      const dt = new Date(y, m - 1, d, hr, min, 0);
-      if (matches.length >= 2 && matches[0][3].toLowerCase() === "pm" && mer === "am") {
-        dt.setDate(dt.getDate() + 1);
-      }
-      const hasRange = /[-–—]|to\s+\d/.test(text);
-      if (!hasRange && matches.length === 1) {
-        dt.setHours(dt.getHours() + 2);
-      }
-      return dt;
-    }
+function ended(e){
+  const [a,b]=times(e);
+  return !!e.event_date && now()>=stamp(e.event_date,b??1440)
+}
 
-    function isEventPassed(ev) {
-      const endDt = parseEndDateTime(ev);
-      return endDt ? Date.now() > endDt.getTime() : false;
-    }
+function price(e){
+ const p=(e.price||"").trim();
 
-    function isFreeEvent(ev) {
-      const p = (ev.price || "").trim().toLowerCase();
-      return p === "free" || p.startsWith("free ") || p === "$0" || p === "$0.00";
-    }
+ if(/^(free( entry| admission)?|no charge|\$0(\.00)?)$/i.test(p))return 0;
 
-    function isTodayEvent(ev) { return ev.event_date === getTodayISO(); }
-    function isTomorrowEvent(ev) { return ev.event_date === getTomorrowISO(); }
+ const m=p.match(/^\$(\d+(?:\.\d{1,2})?)(?:\s*[-–—]\s*\$?(\d+(?:\.\d{1,2})?))?$/);
 
-    function buildEventCard(ev) {
-      const passed = isEventPassed(ev);
-      const card = document.createElement("article");
-      card.className = "card" + (passed ? " is-passed" : "");
-      const isVerified = (ev.trust_tier && ev.trust_tier <= 2) || (ev.sources && ev.sources.length >= 2);
-      const trustTag = isVerified
-        ? `<span class="badge verified">✓ Verified</span>`
-        : `<span class="badge community">Community</span>`;
+ return m?Math.max(+m[1],+(m[2]||0)):Infinity
+}
 
-      let dayTag = "";
-      if (passed) dayTag = `<span class="badge passed">Passed</span>`;
-      else if (isTodayEvent(ev)) dayTag = `<span class="badge today-tag">Today</span>`;
-      else if (isTomorrowEvent(ev)) dayTag = `<span class="badge tomorrow">Tomorrow</span>`;
+const topics={
+"Small shows":/sofar|falcon bowl|cactus club|shank hall|linneman|x-ray arcade|vivarium|bremen cafe|coffeehouse|house show|intimate|listening room|open mic|diy show/i,
+"Open mics":/open[ -]?mic|open jam/i,
+"Art openings":/gallery|artist talk|opening reception|exhibit|art show|art walk/i,
+"Making":/ceramic|pottery|printmak|paint|sewing|maker|craft|woodwork|workshop/i,
+"Cycling":/\b(bike|bikes|biking|bicycle|cycling|cyclists?|pedalers|group ride|bikepacking|cyclery)\b/i,
+"Roller skating":/roller|roll train|skate on 8|skateland|inline skat|quad skat/i,
+"Yoga":/yoga|vinyasa|asana|yin flow/i,
+"Hiking":/hike|hiking|trail walk/i,
+"Pop-ups":/pop[ -]?ups?|makers? market|flea market|indie market|vendor fair/i,
+"Breweries":/brewery|brewing|taproom|beer garden/i,
+"Cooking":/cooking|culinary|baking|pasta making/i,
+"Hidden gems":/open mic|zine|studio tour|artist talk|maker|pop[ -]?up|sofar|community ride|diy|skill share|gallery night|open skate/i
+};
 
-      const genreTag = ev.category === "Live Music" && ev.music_genre
-        ? `<span class="badge genre">${esc(ev.music_genre)}</span>`
-        : "";
+const tabs=["Today","Tonight","Tomorrow","Weekend","All","Free","Saved","Spots"];
 
-      const mediaHtml = ev.image_url
-        ? `<div class="card-media"><img class="card-thumb" src="${esc(ev.image_url)}" alt="" loading="lazy" onerror="this.parentElement.remove()" /></div>`
-        : "";
-      const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((ev.venue || ev.title) + ", Milwaukee, WI")}`;
-      const pinBtnHtml = (ev.lat != null && ev.lng != null)
-        ? `<button class="btn pin-btn">📍 Show Pin</button>`
-        : `<button class="btn" disabled>📍 No Pin Yet</button>`;
+let view="Today",
+category="All",
+genre="All Genres",
+topic="",
+locationPoint=null,
+events=[],
+displayed=[],
+limit=40,
+busy=false,
+toastTimer;
 
-      card.innerHTML = `
-        ${mediaHtml}
-        <div class="card-body">
-          <div class="badges">
-            <span class="badge">${esc(ev.category || "Other")}</span>
-            ${genreTag}
-            ${trustTag}
-            ${dayTag}
-            <span class="price">${esc(ev.price || "Check link")}</span>
-          </div>
-          <div class="title">${esc(ev.title)}</div>
-          <div class="meta">${esc(ev.date_text || "")} • ${esc(ev.venue || "Milwaukee")}</div>
-          ${ev.summary ? `<p class="summary">${esc(ev.summary)}</p>` : ""}
-          <div class="actions">
-            ${ev.source_url ? `<a class="btn primary" href="${esc(ev.source_url)}" target="_blank" rel="noopener">Event Details ↗</a>` : ""}
-            ${pinBtnHtml}
-            <a class="btn" href="${mapsUrl}" target="_blank" rel="noopener">🗺️ Map ↗</a>
-          </div>
-        </div>`;
-      const pinBtn = card.querySelector(".pin-btn");
-      if (pinBtn) pinBtn.onclick = () => focusOnPin(ev.id, ev);
-      return card;
-    }
+function read(k,f){
+  try{return JSON.parse(localStorage.getItem(k))??f}
+  catch{return f}
+}
 
-    function buildAttractionCard(att) {
-      const card = document.createElement("article");
-      card.className = "card";
-      const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(att.title + ", Milwaukee, WI")}`;
-      card.innerHTML = `
-        <div class="card-body">
-          <div class="badges">
-            <span class="badge attraction">Attraction</span>
-            <span class="price">${esc(att.price)}</span>
-          </div>
-          <div class="title">${esc(att.title)}</div>
-          <div class="meta">${esc(att.neighborhood)} • ${esc(att.hours)}</div>
-          <p class="summary">${esc(att.summary)}</p>
-          <div class="actions">
-            <a class="btn primary" href="${esc(att.url)}" target="_blank" rel="noopener">Visit Website ↗</a>
-            <button class="btn pin-btn">📍 Show Pin</button>
-            <a class="btn" href="${mapsUrl}" target="_blank" rel="noopener">🗺️ Map ↗</a>
-          </div>
-        </div>`;
-      card.querySelector(".pin-btn").onclick = () => focusOnPin(att.title, att);
-      return card;
-    }
+function write(k,v){
+  try{
+    localStorage.setItem(k,JSON.stringify(v));
+    return true
+  }catch{return false}
+}
 
-    function renderPills() {
-      pillsEl.style.display = activeView === "attractions" ? "none" : "flex";
-      pillsEl.innerHTML = "";
-      CATEGORIES.forEach(cat => {
-        const btn = document.createElement("button");
-        btn.className = "pill" + (cat === activeCategory ? " active" : "");
-        btn.textContent = cat;
-        btn.onclick = () => {
-          activeCategory = cat;
-          if (cat !== "Live Music") activeGenre = "All Genres";
-          renderPills();
-          renderView();
-        };
-        pillsEl.appendChild(btn);
-      });
+let saved=read("mke-stars-v4",{});
 
-      const showGenres = activeView !== "attractions" && activeCategory === "Live Music";
-      genrePillsEl.style.display = showGenres ? "flex" : "none";
-      genrePillsEl.innerHTML = "";
-      if (showGenres) {
-        MUSIC_GENRES.forEach(g => {
-          const btn = document.createElement("button");
-          btn.className = "genre-pill" + (g === activeGenre ? " active" : "");
-          btn.textContent = g;
-          btn.onclick = () => { activeGenre = g; renderPills(); renderView(); };
-          genrePillsEl.appendChild(btn);
-        });
-      }
-      syncMapTop();
-    }
+const key=e=>String(e.event_key||e.id||e.url);
 
-    function matchesSearch(text) {
-      return !searchQuery || text.toLowerCase().includes(searchQuery.toLowerCase());
-    }
+function notice(t){
+  clearTimeout(toastTimer);
+  $("notice").hidden=false;
+  $("notice").textContent=t;
+  toastTimer=setTimeout(()=>$("notice").hidden=true,3500)
+}
 
-    function sortActiveFirst(list) {
-      return [...list].sort((a, b) => Number(isEventPassed(a)) - Number(isEventPassed(b)));
-    }
+function buttons(id,values,current,handler){
+ const parent=$(id),offset=parent.scrollLeft;
 
-    function renderView() {
-      mainEl.innerHTML = "";
-      const filterEvents = list => sortActiveFirst(list.filter(ev => {
-        const cat = ev.category || "Other";
-        if (activeCategory !== "All" && cat !== activeCategory) return false;
-        if (activeCategory === "Live Music" && activeGenre !== "All Genres") {
-          const g = ev.music_genre || "Other";
-          if (g !== activeGenre) return false;
-        }
-        return matchesSearch(`${ev.title || ""} ${ev.venue || ""} ${ev.summary || ""} ${ev.date_text || ""} ${ev.music_genre || ""}`);
-      }));
-      const filterAtts = () => ATTRACTIONS.filter(a => matchesSearch(`${a.title} ${a.neighborhood} ${a.summary}`));
+ parent.replaceChildren(...values.map(v=>{
+   let b=document.createElement("button");
+   b.textContent=v;
+   b.classList.toggle("on",v===current);
+   b.setAttribute("aria-pressed",String(v===current));
+   b.onclick=()=>handler(v);
+   return b
+ }));
 
-      if (activeView === "attractions") {
-        const atts = filterAtts();
-        countEl.textContent = `${atts.length} spots`;
-        const grid = document.createElement("div"); grid.className = "grid";
-        atts.forEach(a => grid.appendChild(buildAttractionCard(a)));
-        mainEl.appendChild(grid);
-        updateMapPins(atts);
-        return;
-      }
+ parent.scrollLeft=offset;
+}
 
-      if (activeView === "today") {
-        const todayEvents = filterEvents(allEvents.filter(isTodayEvent));
-        const tomorrowEvents = filterEvents(allEvents.filter(isTomorrowEvent));
-        const atts = filterAtts();
-        countEl.textContent = `${todayEvents.length} today • ${tomorrowEvents.length} tmrw`;
+function controls(){
+ buttons("tabs",tabs,view,v=>{
+   view=v;
+   clear();
+   $("tabs").querySelector(".on")?.scrollIntoView({
+     block:"nearest",
+     inline:"nearest"
+   })
+ });
 
-        const h1 = document.createElement("div"); h1.className = "section-heading"; h1.textContent = "Happening Today";
-        mainEl.appendChild(h1);
-        if (todayEvents.length) {
-          const g1 = document.createElement("div"); g1.className = "grid";
-          todayEvents.forEach(ev => g1.appendChild(buildEventCard(ev)));
-          mainEl.appendChild(g1);
-        } else {
-          mainEl.innerHTML += `<div class="status">No dated events matched today in this filter.</div>`;
-        }
+ $("categories").hidden=$("topics").hidden=$("cost").hidden=view==="Spots";
 
-        const hTomorrow = document.createElement("div"); hTomorrow.className = "section-heading"; hTomorrow.textContent = "Tomorrow";
-        mainEl.appendChild(hTomorrow);
-        if (tomorrowEvents.length) {
-          const gTom = document.createElement("div"); gTom.className = "grid";
-          tomorrowEvents.forEach(ev => gTom.appendChild(buildEventCard(ev)));
-          mainEl.appendChild(gTom);
-        } else {
-          mainEl.innerHTML += `<div class="status">No dated events matched tomorrow in this filter.</div>`;
-        }
+ $("cost").disabled=view==="Free";
 
-        const h2 = document.createElement("div"); h2.className = "section-heading"; h2.textContent = "Attractions to Visit Today";
-        mainEl.appendChild(h2);
-        const g2 = document.createElement("div"); g2.className = "grid";
-        atts.forEach(a => g2.appendChild(buildAttractionCard(a)));
-        mainEl.appendChild(g2);
+ buttons("categories",CATEGORIES,category,v=>{
+   category=v;
+   genre="All Genres";
+   topic="";
+   render()
+ });
 
-        updateMapPins(todayEvents);
-        return;
-      }
+ $("genres").hidden=category!=="Live Music"||view==="Spots";
 
-      const base = activeView === "free" ? allEvents.filter(isFreeEvent) : allEvents;
-      const filtered = filterEvents(base);
-      countEl.textContent = `${filtered.length} ${activeView === "free" ? "free " : ""}events`;
-      if (!filtered.length) { mainEl.innerHTML = `<div class="status">No matching events yet.</div>`; updateMapPins([]); return; }
-      const grid = document.createElement("div"); grid.className = "grid";
-      filtered.forEach(ev => grid.appendChild(buildEventCard(ev)));
-      mainEl.appendChild(grid);
-      updateMapPins(filtered);
-    }
+ buttons("genres",MUSIC_GENRES,genre,v=>{
+   genre=v;
+   render()
+ });
 
-    async function loadEvents() {
-      const cleanUrl = SUPABASE_URL.trim().replace(/\/+$/, "");
-      const cleanKey = SUPABASE_PUBLISHABLE_KEY.trim();
-      if (cleanKey.includes("PASTE_YOUR")) {
-        mainEl.innerHTML = `<div class="error">Paste your Supabase Publishable Key in index.html.</div>`;
-        return;
-      }
-      const headers = { apikey: cleanKey };
-      if (!cleanKey.startsWith("sb_")) headers.Authorization = `Bearer ${cleanKey}`;
-      try {
-        const res = await fetch(`${cleanUrl}/rest/v1/events?select=*&order=event_date.asc.nullslast&limit=500`, { headers });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const today = getTodayISO();
-        allEvents = (await res.json()).filter(ev => !ev.event_date || ev.event_date >= today);
-        renderView();
-      } catch (err) {
-        mainEl.innerHTML = `<div class="error">Could not load events: ${err.message}</div>`;
-      }
-    }
+ buttons("topics",Object.keys(topics),topic,v=>{
+   topic=v===topic?"":v;
+   render()
+ });
 
-    navButtons.forEach(btn => {
-      btn.onclick = () => {
-        navButtons.forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        activeView = btn.dataset.view;
-        activeCategory = "All";
-        activeGenre = "All Genres";
-        renderPills();
-        renderView();
-      };
-    });
-    searchEl.addEventListener("input", e => { searchQuery = e.target.value; renderView(); });
-    renderPills();
-    loadEvents();
-  </script>
-  <script>
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js");
-    }
-  </script>
+ $("near").textContent=locationPoint?"Distance ✓":"Near me";
+
+ $("date").textContent=pretty(day())+" · Milwaukee";
+}
+
+function clear(){
+  category="All";
+  genre="All Genres";
+  topic="";
+  $("cost").value=view==="Free"?"0":"";
+  $("q").value="";
+  locationPoint=null;
+  render()
+}
+
+function privateEvent(e){
+  return /sofarsounds\.com|sofar milwaukee|secret (location|venue|address)|undisclosed|private residence|house show|dm for|location tba|venue tba/i.test(
+    [e.venue,e.source_url,e.title].join(" ")
+  )||e.mke_pin==="private"
+}
+
+function hasPin(e){
+  return !privateEvent(e)
+  &&e.mke_pin!=="missing"
+  &&!(/648 n\.? plankinton/i.test(e.venue||""))
+  &&(!e.mke_checked_url||e.mke_checked_url===e.source_url)
+  &&e.lat>=42.65
+  &&e.lat<=43.55
+  &&e.lng>=-88.65
+  &&e.lng<=-87.65
+}
+
+function distance(e){
+  if(!locationPoint||!hasPin(e))return Infinity;
+
+  const [a,b]=locationPoint,rad=Math.PI/180;
+
+  return 7918*Math.asin(Math.min(1,Math.sqrt(
+    Math.sin((e.lat-a)*rad/2)**2+
+    Math.cos(a*rad)*Math.cos(e.lat*rad)*
+    Math.sin((e.lng-b)*rad/2)**2
+  )))
+}
+
+function link(e){
+  return e.isAttraction
+  ?url(e.url)
+  :e.mke_checked_url===e.source_url
+  &&(e.mke_checked_date||"")===(e.event_date||"")
+  ?url(e.source_url):""
+}
+
+const schedules=new Set([
+"https://cadencemke.com/rides/",
+"https://falconflea.wixsite.com/home",
+"https://gallerynightmke.com/",
+"https://mke.bike/milwaukee-rec-community-bike-club",
+"https://mke.bike/polar-pedalers-milwaukee",
+"https://shankhall.com/",
+"https://skateon8s.com/upcoming",
+"https://wisconsinart.org/events/",
+"https://woodlandpattern.org/events",
+"https://www.anchorpresspaperandprint.org/workshops",
+"https://www.charlesallis.org/events/",
+"https://www.creamcityclay.com/classes-workshops/",
+"https://www.falconbowlmke.com/events",
+"https://www.healiumhotyoga.com/schedule",
+"https://www.lookingwolfstudio.net/events",
+"https://www.mkebeyondyoga.com/events-1",
+"https://www.pabsttheatergroup.com/venues/detail/vivarium",
+"https://www.saintkatearts.com/events",
+"https://www.southshorecyclery.com/about/maintenance-clinic-pg507.htm"
+]);
+
+function schedule(e){
+  return schedules.has(e.source_url)?url(e.source_url):""
+}
+
+function maps(e){
+  return "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(e.lat+","+e.lng)
+}
+
+const anchor=(href,label,primary=false)=>href
+?'<a class="action '+(primary?'primary':'')+'" target="_blank" rel="noopener noreferrer" href="'+esc(href)+'">'+label+'</a>'
+:"";
+
+function match(e){
+ const d=e.event_date,
+ t=day(),
+ tom=day(1),
+ wd=new Date(t+"T12:00Z").getUTCDay(),
+ fri=day(wd===0?-2:5-wd);
+
+ if(view==="Saved"&&!saved[key(e)])return false;
+
+ if(view!=="Saved"&&d&&ended(e))return false;
+
+ if(view==="Today"&&d!==t&&!(d===day(-1)&&!ended(e)))return false;
+
+ if(view==="Tonight"&&(d!==t||times(e)[0]===null||times(e)[0]<1020))return false;
+
+ if(view==="Tomorrow"&&d!==tom)return false;
+
+ if(view==="Weekend"&&(!d||d<fri||d>day(2,fri)))return false;
+
+ if(view!=="Spots"&&category!=="All"&&category!==(e.category||"Other"))return false;
+
+ if(genre!=="All Genres"&&genre!==(e.music_genre||"Other"))return false;
+
+ const cost=$("cost").value;
+
+ if(cost!==""&&(cost==="0"?price(e)!==0:price(e)>=+cost))return false;
+
+ const text=[
+   e.title,
+   e.summary,
+   e.venue,
+   e.neighborhood,
+   e.date_text,
+   e.category,
+   e.music_genre,
+   ...(Array.isArray(e.sources)?e.sources:[])
+ ].join(" ").toLowerCase();
+
+ if(topic&&(!topics[topic].test(text)||topic==="Small shows"&&e.category!=="Live Music"))return false;
+
+ return $("q").value.toLowerCase().trim().split(/\s+/).every(s=>text.includes(s))
+}
+
+function card(e,i){
+ const target=link(e),
+ image=target&&url(e.image_url),
+ dist=distance(e),
+ star=!!saved[key(e)],
+ pin=hasPin(e),
+ hidden=privateEvent(e),
+ d=e.event_date;
+
+ const button=(a,v)=>'<button data-action="'+a+'">'+v+'</button>';
+
+ const month=d?new Date(d+"T12:00Z").toLocaleString("en-US",{
+   month:"short",
+   timeZone:"UTC"
+ }).toUpperCase():"MKE";
+
+ return '<article class="card" data-index="'+i+'"><div class="poster '+(image?"has":"")+'"><small>'+month+'</small><strong>'+(d?esc(d.slice(-2)):"✳")+'</strong>'+
+
+ (image?'<img src="'+esc(image)+'" alt="Poster for '+esc(e.title)+'" data-action="zoom" loading="lazy" tabindex="0" role="button" referrerpolicy="no-referrer">':"")+
+
+ '</div><div class="body"><div class="meta">'+esc(e.category||"Local spot")+
+
+ (e.music_genre?' <span>'+esc(e.music_genre)+'</span>':'')+
+
+ '<b>'+esc(e.price||"Check price")+'</b></div>'+
+
+ '<h3>'+esc(e.title)+'</h3><div class="when">'+esc(e.date_text||e.hours||d||"Date to be confirmed")+'</div><div class="where">'+esc(hidden?"Location shared by organizer":e.venue||e.neighborhood||"Location pending")+
+
+ (Number.isFinite(dist)?" · "+dist.toFixed(1)+" mi":"")+'</div>'+
+
+ (e.summary?'<p>'+esc(e.summary)+'</p>':"")+
+
+ '<div class="sub">'+esc([
+   e.sources?.[0]===e.venue?"":e.sources?.[0],
+   !target&&!schedule(e)?"Details unconfirmed":"",
+   !pin&&!hidden?"No map location":"",
+   ended(e)?"Ended":""
+ ].filter(Boolean).join(" · "))+'</div>'+
+
+ '<div class="actions">'+
+
+ (target?anchor(target,e.isAttraction?"Website":"Event details",true):anchor(schedule(e),"Schedule"))+
+
+ (!e.isAttraction?'<button data-action="save" class="'+(star?"saved":"")+'" aria-pressed="'+star+'">'+(star?"♥ Saved":"♡ Save")+'</button>':"")+
+
+ (pin?button("pin","Show pin")+anchor(maps(e),"Directions"):"")+
+
+ (d?button("calendar","Calendar"):"")+
+
+ button("share","Share")+
+
+ '</div></div></article>'
+}
+
+let map,layer,markers=new Map(),points=[];
+
+if(window.L){
+ map=L.map("map").setView([43.0389,-87.9065],12);
+
+ for(const name of ["Base","Reference"]){
+   L.tileLayer(
+     "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_"+name+"/MapServer/tile/{z}/{y}/{x}",
+     {
+       maxZoom:16,
+       attribution:"Tiles © Esri · Geocoding © OpenStreetMap contributors"
+     }
+   ).addTo(map);
+ }
+
+ layer=L.layerGroup().addTo(map)
+
+}else{
+ $("map").textContent="Map unavailable. Use Directions on the event cards.";
+ $("switch").hidden=true;
+ $("fit").hidden=true
+}
+
+function fit(){
+ if(!map)return;
+
+ map.invalidateSize();
+
+ if(points.length){
+   map.fitBounds(points,{padding:[25,25],maxZoom:14})
+ }else{
+   map.setView([43.0389,-87.9065],11)
+ }
+}
+
+function pins(){
+ if(!map)return;
+
+ layer.clearLayers();
+ markers.clear();
+
+ const groups=new Map();
+
+ points=[];
+
+ for(const e of displayed.filter(hasPin)){
+   const k=(+e.lat).toFixed(4)+","+(+e.lng).toFixed(4);
+
+   if(!groups.has(k))groups.set(k,[]);
+
+   groups.get(k).push(e)
+ }
+
+ groups.forEach(list=>{
+   const e=list[0],p=[+e.lat,+e.lng];
+
+   points.push(p);
+
+   const marker=L.marker(p,{
+     title:e.venue||e.title,
+     icon:L.divIcon({
+       className:"pin",
+       html:list.length>1?String(list.length):"•",
+       iconSize:[28,28]
+     })
+   }).addTo(layer);
+
+   marker.bindPopup(
+     ()=>list.map(v=>
+       '<div class="pop"><strong>'+esc(v.title)+'</strong><br>'+
+       esc(v.date_text||v.hours)+'<br>'+
+       esc(v.venue||v.neighborhood)+
+       anchor(link(v),"Details")+
+       anchor(maps(v),"Directions")+
+       '</div>'
+     ).join(""),
+     {maxWidth:260}
+   );
+
+   list.forEach(v=>markers.set(key(v),marker))
+ });
+
+ $("pins").textContent=markers.size+" mapped · "+(displayed.length-markers.size)+" list only";
+
+ fit()
+}
+
+function render(more=false){
+ if(!more)limit=40;
+
+ controls();
+
+ const unique=new Map();
+
+ for(const e of events){
+   const fingerprint=[
+     e.title,
+     e.event_date,
+     e.date_text,
+     (e.venue||"").split(" — ")[0],
+     e.source_url
+   ].join("|").toLowerCase().replace(/\s+/g," ");
+
+   const rank=v=>Number(!!link(v))*4+Number(hasPin(v))*2+Number(!!v.image_url);
+
+   if(!unique.has(fingerprint)||rank(e)>rank(unique.get(fingerprint))){
+     unique.set(fingerprint,e)
+   }
+ }
+
+ const available=new Map(events.map(e=>[key(e),e]));
+
+ const rows=view==="Spots"
+ ?ATTRACTIONS
+ :view==="Saved"
+ ?Object.keys(saved).map(k=>available.get(k)||saved[k])
+ :Array.from(unique.values());
+
+ displayed=rows.filter(match).sort((a,b)=>
+   (locationPoint?distance(a)-distance(b):0)
+   ||(a.event_date||"9999").localeCompare(b.event_date||"9999")
+   ||((times(a)[0]??1500)-(times(b)[0]??1500))
+ );
+
+ $("heading").textContent=view==="Weekend"
+ ?"This weekend"
+ :view==="Free"
+ ?"Free events"
+ :view==="All"
+ ?"All events"
+ :view;
+
+ $("count").textContent=displayed.length+(view==="Spots"?" spots":" events");
+
+ let last="",output="";
+
+ displayed.slice(0,limit).forEach((e,i)=>{
+   let group=e.event_date?pretty(e.event_date):"Recurring or undated";
+
+   if(!["Spots","Today","Tonight","Tomorrow"].includes(view)&&group!==last&&!locationPoint){
+     output+="<h2>"+esc(group)+"</h2>";
+     last=group
+   }
+
+   output+=card(e,i)
+ });
+
+ if(displayed.length>limit){
+   output+='<button id="more">Show more</button>'
+ }
+
+ $("cards").innerHTML=output||'<div class="empty">'+(
+   busy&&!events.length
+   ?"Loading events…"
+   :view==="Saved"
+   ?"Save an event with ♡ to keep it on this device."
+   :"No matches here. Try All or clear the filters."
+ )+'</div>';
+
+ if($("more")){
+   $("more").onclick=()=>{
+     limit+=40;
+     render(true)
+   }
+ }
+
+ pins()
+}
+
+let restoreY=0;
+
+function toggleMap(open){
+ if(open&&!document.body.classList.contains("mapping")){
+   restoreY=window.scrollY
+ }
+
+ document.body.classList.toggle("mapping",open);
+
+ $("switch").textContent=open?"List":"Map";
+
+ if(open){
+   $("map").scrollIntoView({block:"center"});
+   setTimeout(fit,60)
+ }else{
+   window.scrollTo(0,restoreY)
+ }
+}
+
+$("fit").onclick=fit;
+
+$("switch").onclick=()=>toggleMap(!document.body.classList.contains("mapping"));
+
+$("cards").addEventListener("error",ev=>{
+ if(ev.target.tagName==="IMG"){
+   ev.target.parentElement.classList.remove("has");
+   ev.target.remove()
+ }
+},true);
+
+$("cards").onkeydown=e=>{
+ if(e.target.tagName==="IMG"&&["Enter"," "].includes(e.key)){
+   e.preventDefault();
+   e.target.click()
+ }
+};
+
+function calendar(e){
+ const clean=v=>String(v||"")
+ .replace(/\\/g,"\\\\")
+ .replace(/\r?\n|\r/g,"\\n")
+ .replace(/[,;]/g,"\\$&");
+
+ const compact=s=>s.replace(/[-:]/g,"").replace(" ","T");
+
+ const [start,finish]=times(e),d=e.event_date;
+
+ const lines=[
+   "BEGIN:VCALENDAR",
+   "VERSION:2.0",
+   "PRODID:-//MKE Events//Milwaukee//EN",
+   "BEGIN:VEVENT",
+   "UID:"+encodeURIComponent(key(e))+"@mke.local",
+   "DTSTAMP:"+new Date().toISOString().replace(/[-:]/g,"").split(".")[0]+"Z"
+ ];
+
+ if(start===null){
+   lines.push(
+     "DTSTART;VALUE=DATE:"+compact(d),
+     "DTEND;VALUE=DATE:"+compact(day(1,d))
+   )
+ }else{
+   lines.push("DTSTART;TZID=America/Chicago:"+compact(stamp(d,start))+"00");
+
+   if(finish!==null){
+     lines.push("DTEND;TZID=America/Chicago:"+compact(stamp(d,finish))+"00")
+   }
+ }
+
+ lines.push(
+   "SUMMARY:"+clean(e.title),
+   "LOCATION:"+clean(privateEvent(e)?"See organizer":e.venue),
+   "DESCRIPTION:"+clean([
+     e.date_text,
+     e.summary,
+     link(e)||schedule(e)
+   ].filter(Boolean).join("\n")),
+   "END:VEVENT",
+   "END:VCALENDAR"
+ );
+
+ const body=lines.map(line=>{
+   let n=0,out="";
+
+   for(const c of line){
+     let size=new TextEncoder().encode(c).length;
+
+     if(n+size>74){
+       out+="\r\n ";
+       n=1
+     }
+
+     out+=c;
+     n+=size
+   }
+
+   return out
+ }).join("\r\n")+"\r\n";
+
+ const a=document.createElement("a");
+
+ a.href=URL.createObjectURL(
+   new Blob([body],{type:"text/calendar;charset=utf-8"})
+ );
+
+ a.download="MKE-"+d+".ics";
+
+ document.body.append(a);
+ a.click();
+ a.remove();
+
+ setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+
+$("cards").onclick=async ev=>{
+ const el=ev.target.closest("[data-action]");
+
+ if(!el)return;
+
+ const e=displayed[+el.closest("article").dataset.index],k=key(e);
+
+ switch(el.dataset.action){
+
+ case "zoom":
+   $("large").src=el.src;
+   $("viewer").showModal();
+   break;
+
+ case "save":{
+   const next={...saved};
+
+   if(next[k]){
+     delete next[k]
+   }else{
+     next[k]=e
+   }
+
+   if(!write("mke-stars-v4",next)){
+     notice("Storage unavailable. Could not save.");
+     return
+   }
+
+   saved=next;
+
+   notice(saved[k]?"Saved on this device":"Removed from saved");
+
+   if(view==="Saved"){
+     render(true)
+   }else{
+     el.textContent=saved[k]?"♥ Saved":"♡ Save";
+     el.classList.toggle("saved",!!saved[k]);
+     el.setAttribute("aria-pressed",!!saved[k])
+   }
+
+   break
+ }
+
+ case "pin":
+   if(!map){
+     notice("Map unavailable");
+     break
+   }
+
+   if(innerWidth<=940)toggleMap(true);
+
+   setTimeout(()=>{
+     map.invalidateSize();
+     map.setView([e.lat,e.lng],15,{animate:false});
+     markers.get(k)?.openPopup()
+   },120);
+
+   break;
+
+ case "calendar":
+   calendar(e);
+   break;
+
+ case "share":{
+   const text=[
+     e.title,
+     e.date_text||e.hours,
+     privateEvent(e)?"See organizer":e.venue,
+     link(e)||schedule(e)
+   ].filter(Boolean).join("\n");
+
+   try{
+     if(navigator.share){
+       await navigator.share({title:e.title,text})
+     }else{
+       await navigator.clipboard.writeText(text);
+       notice("Copied event")
+     }
+   }catch(err){
+     if(err.name!=="AbortError")window.prompt("Copy event",text)
+   }
+
+   break
+ }
+
+ }
+};
+
+$("near").onclick=()=>{
+ if(locationPoint){
+   locationPoint=null;
+   render();
+   return
+ }
+
+ if(!navigator.geolocation){
+   notice("Location unavailable");
+   return
+ }
+
+ navigator.geolocation.getCurrentPosition(
+   p=>{
+     locationPoint=[p.coords.latitude,p.coords.longitude];
+     render()
+   },
+   ()=>notice("Location unavailable. Check browser permissions."),
+   {timeout:9000,maximumAge:60000}
+ )
+};
+
+$("reset").onclick=clear;
+
+$("q").oninput=()=>render();
+
+$("cost").onchange=()=>render();
+
+async function load(){
+ if(busy)return;
+
+ busy=true;
+
+ $("refresh").disabled=true;
+
+ $("warning").hidden=true;
+
+ $("status").textContent="Refreshing…";
+
+ try{
+   const byId=new Map();
+
+   for(let offset=0;;){
+     const params=new URLSearchParams({
+       select:"*",
+       or:"(event_date.gte."+day(-1)+",event_date.is.null)",
+       order:"event_date.asc.nullslast,id.asc",
+       limit:"400",
+       offset:String(offset)
+     });
+
+     const response=await fetch(
+       SUPABASE_URL+"/rest/v1/events?"+params,
+       {
+         headers:{apikey:SUPABASE_PUBLISHABLE_KEY},
+         cache:"no-store",
+         signal:AbortSignal.timeout(20000)
+       }
+     );
+
+     if(!response.ok)throw Error("HTTP "+response.status);
+
+     const data=await response.json();
+
+     if(!data.length)break;
+
+     const size=byId.size;
+
+     for(const e of data)byId.set(e.id,e);
+
+     if(size===byId.size)throw Error("Pagination failed");
+
+     offset+=data.length
+   }
+
+   events=Array.from(byId.values());
+
+   const time=Date.now();
+
+   write("mke-list-v4",{time,events});
+
+   $("status").textContent="Fetched "+new Date(time).toLocaleTimeString(
+     "en-US",
+     {
+       timeZone:tz,
+       hour:"numeric",
+       minute:"2-digit"
+     }
+   )+" CT";
+
+ }catch(err){
+   $("warning").hidden=false;
+
+   $("warning").textContent=events.length
+   ?"Refresh failed. Showing stored listings. Check dates with the organizer."
+   :"Could not load events. Check your connection and refresh.";
+
+   $("status").textContent="Refresh failed"
+
+ }finally{
+   busy=false;
+   $("refresh").disabled=false;
+   render()
+ }
+}
+
+$("refresh").onclick=load;
+
+events=read("mke-list-v4",{}).events||[];
+
+render();
+
+load();
+
+let lastDay=day();
+
+document.addEventListener("visibilitychange",()=>{
+ if(!document.hidden){
+   if(day()!==lastDay){
+     lastDay=day();
+     load()
+   }else{
+     render(true)
+   }
+ }
+});
+
+if("serviceWorker" in navigator){
+ navigator.serviceWorker.register("./sw.js",{
+   updateViaCache:"none"
+ }).catch(()=>notice("Offline mode unavailable"))
+}
+</script>
 </body>
 </html>
