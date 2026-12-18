@@ -147,9 +147,22 @@ function day(n=0,date=now().slice(0,10)){let d=new Date(date+"T12:00:00Z");d.set
 function pretty(d){return new Date(d+"T12:00Z").toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric",timeZone:"UTC"})}
 const pad=n=>String(n).padStart(2,"0");
 function times(e){
- const t=(e.date_text||"").toLowerCase().replace(/\b\d{4}-\d{2}-\d{2}\b/g," ").replace(/([ap])\.m\.?/g,"$1m").replace(/\bnoon\b/g,"12pm").replace(/\bmidnight\b/g,"12am");
+ const [start,end]=parseTimes(e);
+ if(/\ball[\s-]*day\b/i.test(e.date_text||"")||(start===0&&(end===1439||end===1440)))return [null,null,true];
+ return [start,end]
+}
+function sortTime(e){
+ const [start,,allDay]=times(e);
+ return allDay?1440:start??1441
+}
+function listingDate(e){
+ return times(e)[2]?(e.event_date?pretty(e.event_date)+" · All day":"All day"):e.date_text||e.hours||e.event_date||"Date to be confirmed"
+}
+function parseTimes(e){
+ const t=(e.date_text||"").toLowerCase().replace(/\b\d{4}-\d{2}-\d{2}t?/g," ").replace(/(\d{1,2}:\d{2}):\d{2}\b/g,"$1").replace(/([ap])\.m\.?/g,"$1m").replace(/\bnoon\b/g,"12pm").replace(/\bmidnight\b/g,"12am");
  const parse=(h,m,a)=>(+h%12+(a==="pm"?12:0))*60+(+m||0);
  const full=t.match(/\b([01]?\d|2[0-3]):([0-5]\d)\s*(?:–|—|-|to)\s*([01]?\d|2[0-3]):([0-5]\d)\b(?!\s*[ap]m)/);
+ if(/\b00:00\s*(?:–|—|-|to)\s*24:00\b/.test(t))return [0,1440];
  if(full){
  const a=+full[1]*60+ +full[2],b=+full[3]*60+ +full[4];
  return [a,b+(b<a?1440:0)]
@@ -163,16 +176,16 @@ function times(e){
  }
  const single=t.match(/\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(am|pm)\b/);
  if(single)return [parse(...single.slice(1)),null];
- const military=t.match(/\b([01]\d|2[0-3]):([0-5]\d)\b/);
+ const military=t.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
  return [military?+military[1]*60+ +military[2]:null,null]
 }
 function stamp(d,m){return day(Math.floor(m/1440),d)+" "+pad(Math.floor(m/60)%24)+":"+pad(m%60)}
 function ended(e){const [a,b]=times(e);return !!e.event_date && now()>=stamp(e.event_date,b??1440)}
 function timing(e){
  if(e.isAttraction)return "";
- const d=e.event_date,[a,b]=times(e),t=day();
+ const d=e.event_date,[a,b,allDay]=times(e),t=day();
  const label=!d?"Date pending":d===t?"Today":d===day(1)?"Tomorrow":d===day(-1)?"Yesterday":pretty(d);
- const time=a===null?(/all[ -]day/i.test(e.date_text||"")?"All day":"Time TBA"):(Math.floor(a/60)%12||12)+":"+pad(a%60)+(a<720?" AM":" PM");
+ const time=a===null?(allDay?"All day":"Time TBA"):(Math.floor(a/60)%12||12)+":"+pad(a%60)+(a<720?" AM":" PM");
  const past=d&&(b!==null?now()>=stamp(d,b):a!==null?now()>stamp(d,a):d<t);
  const live=d&&b!==null&&!past&&now()>=stamp(d,a);
  return '<div class="timing"><span>'+esc(label)+'</span>'+time+(past?'<em class="past">Passed</em>':live?'<em>Happening now</em>':'')+'</div>'
@@ -301,6 +314,7 @@ async function showWeather(el){
  const [lat,lon]=point.split(",");
  const source='<a href="https://forecast.weather.gov/MapClick.php?lat='+lat+'&lon='+lon+'" target="_blank" rel="noopener noreferrer">NWS ↗</a>';
  const put=s=>{el.innerHTML=esc(s)+" · "+source};
+ if(times(e)[2]){el.innerHTML=source.replace("NWS ↗","Local forecast · NWS ↗");return}
  if(a===null){put("Hourly forecast needs a start time");return}
  const live=b!==null&&now()>=stamp(d,a)&&now()<stamp(d,b);
  if(!live&&(b!==null?now()>=stamp(d,b):now()>stamp(d,a))){el.textContent="";return}
@@ -322,7 +336,7 @@ function card(e,i){
  const month=d?new Date(d+"T12:00Z").toLocaleString("en-US",{month:"short",timeZone:"UTC"}).toUpperCase():"MKE";
  return '<article class="card" data-index="'+i+'"><div class="poster '+(image?"has":"")+'"><small>'+month+'</small><strong>'+(d?esc(d.slice(-2)):"✳")+'</strong>'+
  (image?'<img src="'+esc(image)+'" alt="Poster for '+esc(e.title)+'" data-action="zoom" loading="lazy" tabindex="0" role="button" referrerpolicy="no-referrer">':"")+'</div><div class="body">'+timing(e)+'<div class="meta">'+esc(e.category||"Local spot")+(e.music_genre?' <span>'+esc(e.music_genre)+'</span>':'')+'<b>'+esc(e.price||"Check price")+'</b></div>'+
- '<h3>'+esc(e.title)+'</h3><div class="when">'+esc(e.date_text||e.hours||d||"Date to be confirmed")+'</div><div class="where">'+esc(hidden?"Location shared by organizer":e.venue||e.neighborhood||"Location pending")+(Number.isFinite(dist)?" · "+dist.toFixed(1)+" mi":"")+'</div>'+
+ '<h3>'+esc(e.title)+'</h3><div class="when">'+esc(listingDate(e))+'</div><div class="where">'+esc(hidden?"Location shared by organizer":e.venue||e.neighborhood||"Location pending")+(Number.isFinite(dist)?" · "+dist.toFixed(1)+" mi":"")+'</div>'+
  '<div class="weather"></div>'+
  (e.summary?'<p>'+esc(e.summary)+'</p>':"")+
  '<div class="sub">'+esc([e.sources?.[0]===e.venue?"":e.sources?.[0],!target&&!schedule(e)?(url(e.source_url)?"Event link unverified":"No website listed"):"",!pin&&!hidden?"No map location":""].filter(Boolean).join(" · "))+'</div>'+
@@ -347,7 +361,7 @@ function pins(){
  groups.forEach(list=>{
  const e=list[0],p=[+e.lat,+e.lng];points.push(p);
  const marker=L.marker(p,{title:e.venue||e.title,icon:L.divIcon({className:"pin",html:list.length>1?String(list.length):"•",iconSize:[28,28]})}).addTo(layer);
- marker.bindPopup(()=>list.map(v=>'<div class="pop"><strong>'+esc(v.title)+'</strong><br>'+esc(v.date_text||v.hours)+'<br>'+esc(v.venue||v.neighborhood)+timing(v)+website(v)+anchor(maps(v),"Directions")+'</div>').join(""),{maxWidth:260});
+ marker.bindPopup(()=>list.map(v=>'<div class="pop"><strong>'+esc(v.title)+'</strong><br>'+esc(listingDate(v))+'<br>'+esc(v.venue||v.neighborhood)+timing(v)+website(v)+anchor(maps(v),"Directions")+'</div>').join(""),{maxWidth:260});
  list.forEach(v=>markers.set(key(v),marker))
  });
  $("pins").textContent=markers.size+" mapped · "+(displayed.length-markers.size)+" list only";
@@ -364,7 +378,7 @@ function render(more=false){
  }
  const available=new Map(events.map(e=>[key(e),e]));
  const rows=view==="Spots"?ATTRACTIONS:view==="Saved"?Object.keys(saved).map(k=>available.get(k)||saved[k]):Array.from(unique.values());
- displayed=rows.filter(match).sort((a,b)=>(a.event_date||"9999").localeCompare(b.event_date||"9999")||((times(a)[0]??1500)-(times(b)[0]??1500))||(locationPoint?distance(a)-distance(b):0)||a.title.localeCompare(b.title));
+ displayed=rows.filter(match).sort((a,b)=>(a.event_date||"9999").localeCompare(b.event_date||"9999")||(sortTime(a)-sortTime(b))||(locationPoint?distance(a)-distance(b):0)||a.title.localeCompare(b.title));
  $("heading").textContent=view==="Weekend"?"This weekend":view==="Free"?"Free events":view==="All"?"All events":view;
  $("count").textContent=displayed.length+(view==="Spots"?" spots":" events");
  let last="",output="";
@@ -392,7 +406,7 @@ function calendar(e){
  lines.push("DTSTART;TZID=America/Chicago:"+compact(stamp(d,start))+"00");
  if(finish!==null)lines.push("DTEND;TZID=America/Chicago:"+compact(stamp(d,finish))+"00")
  }
- lines.push("SUMMARY:"+clean(e.title),"LOCATION:"+clean(privateEvent(e)?"See organizer":e.venue),"DESCRIPTION:"+clean([e.date_text,e.summary,link(e)||schedule(e)].filter(Boolean).join("\n")),"END:VEVENT","END:VCALENDAR");
+ lines.push("SUMMARY:"+clean(e.title),"LOCATION:"+clean(privateEvent(e)?"See organizer":e.venue),"DESCRIPTION:"+clean([listingDate(e),e.summary,link(e)||schedule(e)].filter(Boolean).join("\n")),"END:VEVENT","END:VCALENDAR");
  const body=lines.map(line=>{let n=0,out="";for(const c of line){let size=new TextEncoder().encode(c).length;if(n+size>74){out+="\r\n ";n=1}out+=c;n+=size}return out}).join("\r\n")+"\r\n";
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([body],{type:"text/calendar;charset=utf-8"}));a.download="MKE-"+d+".ics";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
@@ -411,7 +425,7 @@ $("cards").onclick=async ev=>{
  setTimeout(()=>{map.invalidateSize();map.setView([e.lat,e.lng],15,{animate:false});markers.get(k)?.openPopup()},120);break;
  case "calendar":calendar(e);break;
  case "share":{
- const text=[e.title,e.date_text||e.hours,privateEvent(e)?"See organizer":e.venue,link(e)||schedule(e)].filter(Boolean).join("\n");
+ const text=[e.title,listingDate(e),privateEvent(e)?"See organizer":e.venue,link(e)||schedule(e)].filter(Boolean).join("\n");
  try{if(navigator.share)await navigator.share({title:e.title,text});else{await navigator.clipboard.writeText(text);notice("Copied event")}}
  catch(err){if(err.name!=="AbortError")window.prompt("Copy event",text)}
  break}
