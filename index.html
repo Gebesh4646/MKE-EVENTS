@@ -282,7 +282,7 @@ let queue=Promise.resolve();
 function forecast(point){
  const old=forecasts.get(point);
  if(old&&Date.now()<old.until)return old.promise;
- const id="mke-weather-1:"+point;
+ const id="mke-weather-2:"+point;
  const stored=read(id,null);
  if(stored&&stored.until>Date.now()&&Array.isArray(stored.hours)){
    forecasts.set(point,{until:stored.until,promise:Promise.resolve(stored.hours)});
@@ -307,31 +307,98 @@ function forecast(point){
  forecasts.set(point,entry);
  return entry.promise
 }
+function tempF(p){
+ return Number.isFinite(p.temp)?Math.round(p.unit==="C"?p.temp*1.8+32:p.temp):null
+}
+function mph(p){
+ return /mph/i.test(p.wind)?Math.max(...(p.wind.match(/\d+/g)||[]).map(Number)):null
+}
+function hourLabel(h){
+ return (+h%12||12)+(+h<12?" AM":" PM")
+}
+function weatherType(sky){
+ let text=(sky||"").toLowerCase(),types=[];
+ function take(re,label){
+   if(re.test(text)){types.push(label);text=text.replace(re," ")}
+ }
+ take(/\bfreezing (?:rain|showers?)\b/g,"freezing rain");
+ take(/\bfreezing drizzle\b/g,"freezing drizzle");
+ take(/\b(?:wintry|winter) mix(?:ture)?\b/g,"wintry mix");
+ take(/\b(?:sleet|ice pellets?)\b/g,"sleet");
+ take(/\b(?:snow(?:fall|storms?)?|flurr(?:y|ies))\b(?: showers?)?/g,"snow");
+ take(/\b(?:rain(?:fall|storms?)?|rain showers?)\b/g,"rain");
+ take(/\bdrizzle\b/g,"drizzle");
+ take(/\b(?:thunderstorms?|t-storms?|thundershowers?)\b/g,"thunderstorms");
+ take(/\bhail\b/g,"hail");
+ if(!types.length)take(/\bshowers?\b/g,"showers");
+ return types.sort().join(" / ")
+}
+function conditionLine(rows,daily=false){
+ const peaks=new Map(),plain=new Set();
+ let unknown=0;
+ for(const p of rows){
+   const type=weatherType(p.sky),valid=Number.isFinite(p.pop)&&p.pop>=0&&p.pop<=100;
+   const description=(p.sky||"").replace(/\bprecipitation\b/gi,"Wet weather");
+   if(type&&valid&&p.pop>0){
+     peaks.set(type,Math.max(peaks.get(type)||0,p.pop));
+     if(/heavy|severe|blizzard|blowing|gusty|dense fog|squall/i.test(description))plain.add(description)
+   }else{
+     if(description)plain.add(description);
+     if(!type&&valid)unknown=Math.max(unknown,p.pop)
+   }
+ }
+ const result=[...peaks].sort((a,b)=>b[1]-a[1]).map(([type,value])=>
+   daily?type[0].toUpperCase()+type.slice(1)+" up to "+value+"%":value+"% chance of "+type);
+ if(unknown>Math.max(0,...peaks.values()))result.push((daily?"Wet weather up to ":"Wet weather ")+unknown+"% (type unspecified)");
+ const details=[...plain].filter(s=>!peaks.size||weatherType(s)||/fog|haze|smoke|blizzard|wind|frost/i.test(s));
+ return [...details.slice(0,2),...result].join(" · ")
+}
+function weatherSummary(rows){
+ const values=fn=>rows.map(fn).filter(Number.isFinite);
+ const temps=values(tempF),winds=values(mph);
+ const lo=Math.min(...temps),hi=Math.max(...temps),wind=Math.max(...winds);
+ return [temps.length?(lo===hi?lo:lo+"–"+hi)+"°F"+(hi<=32?" · Cold":""):"",conditionLine(rows,true),
+ winds.length?(wind>=20?"Windy · ":"")+"Wind up to "+wind+" mph":""].filter(Boolean).join(" · ")
+}
 async function showWeather(el){
- const e=displayed[+el.closest("article").dataset.index];
+ const article=el.closest("article");
+ if(!article)return;
+ const e=displayed[+article.dataset.index];
  if(!e||e.isAttraction||!e.event_date)return;
- const [a,b]=times(e),d=e.event_date;
- const point=hasPin(e)?Number(e.lat).toFixed(2)+","+Number(e.lng).toFixed(2):"43.04,-87.91";
- const scope=hasPin(e)?"Venue area":"Milwaukee";
+ const ticket=el.ticket=(el.ticket||0)+1;
+ const [a,b]=times(e),d=e.event_date,current=now(),today=current.slice(0,10);
+ const local=hasPin(e);
+ const point=local?Number(e.lat).toFixed(4)+","+Number(e.lng).toFixed(4):"43.0389,-87.9065";
+ const scope=local?"Venue area":"Milwaukee";
  const [lat,lon]=point.split(",");
  const source='<a href="https://forecast.weather.gov/MapClick.php?lat='+lat+'&lon='+lon+'" target="_blank" rel="noopener noreferrer">NWS ↗</a>';
- const put=s=>{el.innerHTML=esc(s)+" · "+source};
- if(times(e)[2]){el.innerHTML=source.replace("NWS ↗","Local forecast · NWS ↗");return}
- if(a===null){put("Hourly forecast needs a start time");return}
- const live=b!==null&&now()>=stamp(d,a)&&now()<stamp(d,b);
- if(!live&&(b!==null?now()>=stamp(d,b):now()>stamp(d,a))){el.textContent="";return}
+ const put=s=>{if(ticket===el.ticket)el.innerHTML=esc(s)+" · "+source};
+ const live=a!==null&&b!==null&&current>=stamp(d,a)&&current<stamp(d,b);
+ if(!live&&(a===null?d<today:b!==null?current>=stamp(d,b):current>stamp(d,a))){el.textContent="";return}
  if(d>day(7)){put("Forecast closer to the date");return}
- const when=live?now():stamp(d,a);
+ if(!el.textContent)put("Loading "+scope.toLowerCase()+" forecast…");
  try{
    const hours=await forecast(point);
-   const p=hours.find(x=>x.hour===when.slice(0,13));
-   if(!p){put("Hourly forecast unavailable");return}
-   const f=Number.isFinite(p.temp)?Math.round(p.unit==="C"?p.temp*1.8+32:p.temp):null;
-   const windy=/mph/i.test(p.wind)&&Math.max(...(p.wind.match(/\d+/g)||[]).map(Number))>=20;
-   put([scope+(live?" now":" at start"),f===null?"":f+"°F"+(f<=32?" · Cold":""),p.sky,Number.isFinite(p.pop)?p.pop+"% chance of precipitation":"",p.wind?(windy?"Windy ":"Wind ")+p.wind:""].filter(Boolean).join(" · "))
+   if(ticket!==el.ticket||!el.isConnected)return;
+   const available=hours.filter(x=>x.hour.slice(0,10)===d&&x.hour>=current.slice(0,13));
+   const when=live?current:a===null?null:stamp(d,a);
+   const p=when&&hours.find(x=>x.hour===when.slice(0,13));
+   if(p){
+     const f=tempF(p),windy=mph(p)>=20;
+     put([scope+(live?" now":" at start")+" ("+hourLabel(p.hour.slice(-2))+" forecast)",f===null?"":f+"°F"+(f<=32?" · Cold":""),conditionLine([p]),p.wind?(windy?"Windy ":"Wind ")+p.wind:""].filter(Boolean).join(" · "));
+     return
+   }
+   if(available.length){
+     const first=available[0].hour.slice(-2),last=available.at(-1).hour.slice(-2);
+     const span=hourLabel(first)+(first===last?"":"–"+hourLabel(last));
+     const label=when?"Start hour unavailable":d===today?"Rest of today":pretty(d);
+     const summary=weatherSummary(available);
+     put([scope,label,"Hourly forecasts "+span+" CT",summary||"Weather details unavailable"].join(" · "));
+     return
+   }
+   put(d>=day(6)?"Forecast closer to the date":"No forecast hours available for this date")
  }catch{put("Forecast unavailable")}
 }
-
 function card(e,i){
  const target=link(e),image=target&&url(e.image_url),dist=distance(e),star=!!saved[key(e)],pin=hasPin(e),hidden=privateEvent(e),d=e.event_date;
  const button=(a,v)=>'<button data-action="'+a+'">'+v+'</button>';
