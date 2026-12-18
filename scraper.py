@@ -26,24 +26,71 @@ TODAY_ISO = NOW_MKE.strftime("%Y-%m-%d")
 CUTOFF_ISO = (NOW_MKE - timedelta(days=2)).strftime("%Y-%m-%d")
 
 MAX_ENRICH_PER_RUN = 100
+START = time.monotonic()
+BUDGET = 54 * 60
+stats = {"calls": 0, "retry_sleep": 0, "skipped": 0, "errors": 0, "deferred": 0}
+
+
+def out_of_time():
+    return time.monotonic() - START >= BUDGET
+
+
 SOCIAL = ("facebook.com", "fb.me", "instagram.com")
 BAD_ADDRESSES = ("648 n plankinton", "648 n. plankinton")
 UA = {"User-Agent": "MKE-Events-Discovery/1.0 (local-milwaukee-calendar)"}
 
-client = genai.Client(api_key=GEMINI_API_KEY)
+MODELS = ("gemini-3.5-flash-lite", "gemini-2.5-flash")
+RETRY_SECONDS = 3
+
+if hasattr(types, "HttpRetryOptions"):
+    client = genai.Client(
+        api_key=GEMINI_API_KEY,
+        http_options=types.HttpOptions(
+            timeout=45000, retry_options=types.HttpRetryOptions(attempts=1),
+        ),
+    )
+else:
+    print("::warning::This Gemini SDK cannot disable internal retries.")
+    client = genai.Client(api_key=GEMINI_API_KEY)
 
 
 class DailyQuotaExhausted(Exception):
     pass
 
 
-def is_daily_quota_error(err: Exception) -> bool:
-    msg = str(err).lower()
-    return (
-        "requests per day" in msg
-        or "perday" in msg
-        or ("quota exceeded" in msg and "free_tier" in msg)
-    )
+def is_daily_quota_error(err):
+    msg = f"{err} {getattr(err, 'details', '')}".lower()
+    compact = re.sub(r"[^a-z]", "", msg)
+    return any(x in compact for x in ("perday", "dailyquota", "dailylimit", "dailyrequestlimit"))
+
+
+def generate(prompt, config, attempts=1):
+    for model in MODELS:
+        for attempt in range(1, attempts + 1):
+            if out_of_time():
+                raise TimeoutError("Gemini time budget reached")
+            stats["calls"] += 1
+            try:
+                return client.models.generate_content(
+                    model=model, contents=prompt, config=config
+                )
+            except Exception as err:
+                if is_daily_quota_error(err):
+                    raise DailyQuotaExhausted(str(err)) from err
+                code = getattr(err, "code", None) or getattr(err, "status_code", None)
+                match = re.search(r"\b(408|429|500|502|503|504|529)\b", str(code or err))
+                if not match:
+                    raise
+                status = match.group()
+                if status != "429" and attempt < attempts:
+                    print(f"   {model} HTTP {status}. Retrying in {RETRY_SECONDS}s.")
+                    stats["retry_sleep"] += RETRY_SECONDS
+                    time.sleep(RETRY_SECONDS)
+                elif model != MODELS[-1]:
+                    print(f"   {model} HTTP {status}. Switching to {MODELS[-1]}.")
+                    break
+                else:
+                    raise
 
 
 GENRES = [
@@ -146,34 +193,12 @@ def make_event_key(e: dict) -> str:
     return hashlib.md5(raw.encode("utf-8")).hexdigest()
 
 
-def extract_with_retry(prompt: str, retries: int = 4):
-    models = ["gemini-3.5-flash-lite", "gemini-2.5-flash"]
-    for model_name in models:
-        for attempt in range(1, retries + 1):
-            try:
-                ai_resp = client.models.generate_content(
-                    model=model_name,
-                    contents=prompt,
-                    config=types.GenerateContentConfig(
-                        response_mime_type="application/json",
-                        response_schema=ExtractionResult,
-                    ),
-                )
-                return json.loads(ai_resp.text).get("events", [])
-            except Exception as e:
-                if is_daily_quota_error(e):
-                    raise DailyQuotaExhausted(str(e))
-                is_transient = "503" in str(e) or "429" in str(e)
-                if is_transient and attempt < retries:
-                    wait = 8 * attempt
-                    print(f"   {model_name} busy. Retrying in {wait}s ({attempt}/{retries})...")
-                    time.sleep(wait)
-                elif is_transient and model_name != models[-1]:
-                    print(f"   Switching to fallback model {models[-1]}...")
-                    break
-                else:
-                    raise
-    return []
+def extract_with_retry(prompt):
+    config = types.GenerateContentConfig(
+        response_mime_type="application/json", response_schema=ExtractionResult
+    )
+    resp = generate(prompt, config, attempts=2)
+    return json.loads(resp.text).get("events", [])
 
 
 def upsert_to_supabase(events: list, source_name: str, trust_tier: int) -> int:
@@ -200,25 +225,19 @@ def upsert_to_supabase(events: list, source_name: str, trust_tier: int) -> int:
         json=rows,
         timeout=20,
     )
-    if resp.status_code in (200, 201):
-        return len(resp.json())
-    print(f"   Supabase error ({resp.status_code}): {resp.text}")
-    return 0
+    resp.raise_for_status()
+    return len(resp.json())
 
 
 def scrape_mpl_rss() -> int:
     print("\n--- Milwaukee Public Library (Direct RSS Feed, Tier 1) ---")
-    requests.delete(
-        f"{SUPABASE_URL}/rest/v1/events?source_url=eq.https://mpl.libnet.info/events",
-        headers=sb_headers(),
-        timeout=15,
-    )
     payload = base64.b64encode(json.dumps({
         "feedType": "rss",
         "filters": {"location": ["all"], "ages": ["all"], "types": ["all"], "tags": [], "term": "", "days": 14},
     }).encode("utf-8")).decode("utf-8")
     try:
         r = requests.get(f"https://mpl.libnet.info/feeds?data={payload}", headers=UA, timeout=25)
+        r.raise_for_status()
         root = ET.fromstring(r.text)
         raw_items = []
         for item in root.findall(".//item")[:35]:
@@ -228,7 +247,7 @@ def scrape_mpl_rss() -> int:
             if title and "/event/" in link:
                 raw_items.append({"title": title, "direct_url": link, "details": desc})
         if not raw_items:
-            return 0
+            raise ValueError("No direct MPL event links in feed")
         prompt = f"""
 Today's date is {TODAY_ISO}.
 Convert these Milwaukee Public Library RSS items into structured events.
@@ -246,17 +265,22 @@ RSS ITEMS:
     except DailyQuotaExhausted:
         raise
     except Exception as e:
-        print(f"   MPL RSS error: {e}")
+        stats["errors"] += 1
+        print(f"::warning::MPL RSS error: {e}")
         return 0
 
 
 def scrape_all_sources():
     total = scrape_mpl_rss()
-    for name, tier, url in SOURCES:
+    for i, (name, tier, url) in enumerate(SOURCES):
+        if out_of_time():
+            stats["deferred"] += len(SOURCES) - i
+            break
         print(f"\n--- {name} (Tier {tier}) ---")
         try:
             r = requests.get(f"https://r.jina.ai/{url}", headers={"X-With-Links-Summary": "true"}, timeout=35)
             if r.status_code != 200 or len(r.text) < 400:
+                stats["skipped"] += 1
                 print(f"   Skipped (status {r.status_code}, {len(r.text)} chars).")
                 continue
             text = r.text
@@ -284,7 +308,8 @@ PAGE MARKDOWN:
         except DailyQuotaExhausted:
             raise
         except Exception as e:
-            print(f"   Error on {name}: {e}")
+            stats["errors"] += 1
+            print(f"::warning::Error on {name}: {e}")
         time.sleep(3)
     print(f"\nSCRAPE DONE! Saved/updated {total} rows.")
 
@@ -295,17 +320,21 @@ def cleanup_and_deduplicate():
         f"{SUPABASE_URL}/rest/v1/events?event_date=lt.{CUTOFF_ISO}",
         headers=sb_headers(),
         timeout=20,
-    )
-    rows = requests.get(
-        f"{SUPABASE_URL}/rest/v1/events?select=id,title,event_date,lat,image_url,trust_tier"
-        f"&or=(event_date.gte.{TODAY_ISO},event_date.is.null)&limit=1000",
+    ).raise_for_status()
+    resp = requests.get(
+        f"{SUPABASE_URL}/rest/v1/events?select=id,title,event_date,date_text,venue,source_url,lat,image_url,trust_tier"
+        f"&event_date=gte.{TODAY_ISO}&limit=1000",
         headers=sb_headers(),
         timeout=25,
-    ).json()
+    )
+    resp.raise_for_status()
     groups = {}
-    for r in rows:
-        k = ((r.get("title") or "").strip().lower(), r.get("event_date") or "")
-        groups.setdefault(k, []).append(r)
+    for r in resp.json():
+        fields = ("title", "event_date", "date_text", "venue")
+        key = tuple(" ".join((r.get(k) or "").lower().split()) for k in fields)
+        url = (r.get("source_url") or "").strip()
+        if all(key) and url:
+            groups.setdefault(key + (url,), []).append(r)
 
     removed = 0
     for g in groups.values():
@@ -313,7 +342,11 @@ def cleanup_and_deduplicate():
             continue
         g.sort(key=lambda r: (r.get("lat") is None, r.get("image_url") is None, r.get("trust_tier") or 9))
         for dup in g[1:]:
+            if out_of_time():
+                print("::warning::Duplicate cleanup stopped at time budget.")
+                return
             res = requests.delete(f"{SUPABASE_URL}/rest/v1/events?id=eq.{dup['id']}", headers=sb_headers(), timeout=15)
+            res.raise_for_status()
             if res.status_code in (200, 204):
                 removed += 1
     print(f"Removed {removed} duplicate rows (and expired rows before {CUTOFF_ISO}).")
@@ -362,22 +395,17 @@ Extract from the page text below:
 3. `street_address`: Exact street address of the EVENT VENUE in SE Wisconsin. NEVER return '648 N Plankinton Ave'. Return null if not found.
 
 TEXT: {page_text}"""
-    for model_name in ("gemini-3.5-flash-lite", "gemini-2.5-flash"):
-        try:
-            resp = client.models.generate_content(
-                model=model_name,
-                contents=prompt,
-                config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=PageDetails),
-            )
-            return json.loads(resp.text)
-        except Exception as e:
-            if is_daily_quota_error(e):
-                raise DailyQuotaExhausted(str(e))
-            if "503" in str(e) or "429" in str(e):
-                time.sleep(5)
-                continue
-            return {}
-    return {}
+    try:
+        config = types.GenerateContentConfig(
+            response_mime_type="application/json", response_schema=PageDetails
+        )
+        return json.loads(generate(prompt, config).text)
+    except DailyQuotaExhausted:
+        raise
+    except Exception as err:
+        stats["errors"] += 1
+        print(f"   Detail lookup failed ({type(err).__name__}).")
+        return {}
 
 
 addr_cache, geo_cache = {}, {}
@@ -390,30 +418,24 @@ def search_mke_address(venue):
     if key in addr_cache:
         return addr_cache[key]
     found = None
-    for model_name in ("gemini-3.5-flash-lite", "gemini-2.5-flash"):
-        try:
-            resp = client.models.generate_content(
-                model=model_name,
-                contents=(
-                    f"Find the exact street address in Southeastern Wisconsin (Milwaukee/Waukesha/Ozaukee/Racine area) for: {venue}. "
-                    "Reply with ONLY the single-line street address. If not a real physical location, reply NONE."
-                ),
-                config=types.GenerateContentConfig(
-                    tools=[types.Tool(google_search=types.GoogleSearch())],
-                    temperature=0.0,
-                ),
-            )
-            ans = (resp.text or "").strip().splitlines()[0].strip(" .\"'")
-            if ans and "NONE" not in ans.upper() and re.search(r"\d+", ans) and not is_bad_addr(ans):
-                found = ans
-            break
-        except Exception as e:
-            if is_daily_quota_error(e):
-                raise DailyQuotaExhausted(str(e))
-            if "503" in str(e) or "429" in str(e):
-                time.sleep(5)
-                continue
-            break
+    try:
+        prompt = (
+            f"Find the exact street address in Southeastern Wisconsin (Milwaukee/Waukesha/Ozaukee/Racine area) for: {venue}. "
+            "Reply with ONLY the single-line street address. If not a real physical location, reply NONE."
+        )
+        config = types.GenerateContentConfig(
+            tools=[types.Tool(google_search=types.GoogleSearch())],
+            temperature=0.0,
+        )
+        resp = generate(prompt, config)
+        ans = (resp.text or "").strip().partition("\n")[0].strip(" .\"'")
+        if ans and "NONE" not in ans.upper() and re.search(r"\d+", ans) and not is_bad_addr(ans):
+            found = ans
+    except DailyQuotaExhausted:
+        raise
+    except Exception as err:
+        stats["errors"] += 1
+        print(f"   Address lookup failed ({type(err).__name__}).")
     addr_cache[key] = found
     return found
 
@@ -463,12 +485,14 @@ def geocode_mke(query_str):
 
 def enrich_and_pin():
     print("\n--- Enriching posters & pinning venues ---")
-    rows = requests.get(
+    resp = requests.get(
         f"{SUPABASE_URL}/rest/v1/events?select=id,title,venue,price,source_url,image_url,lat,event_date"
         f"&or=(event_date.gte.{TODAY_ISO},event_date.is.null)&order=event_date.asc.nullslast&limit=1000",
         headers=sb_headers(),
         timeout=25,
-    ).json()
+    )
+    resp.raise_for_status()
+    rows = resp.json()
 
     unpinned = [r for r in rows if r.get("lat") is None]
     missing_img = [r for r in rows if r.get("lat") is not None and r.get("image_url") is None]
@@ -476,15 +500,19 @@ def enrich_and_pin():
     print(f"Upcoming: {len(rows)} | Unpinned: {len(unpinned)} | Processing batch of {len(todo)}...")
 
     updated = 0
-    for row in todo:
+    for i, row in enumerate(todo):
+        if out_of_time():
+            stats["deferred"] += len(todo) - i
+            break
         patch = {}
         img, text = get_image_and_text(row.get("source_url"))
         if img and not row.get("image_url"):
             patch["image_url"] = img
 
         info = extract_details(row["title"], row.get("venue", ""), text) if text else {}
-        if info.get("price") and info["price"] != row.get("price"):
-            patch["price"] = info["price"]
+        price = (info.get("price") or "").strip()
+        if price and price.lower() != "check link" and price != row.get("price"):
+            patch["price"] = price
 
         vname = (info.get("venue_name") or "").strip()
         target_venue = vname or row.get("venue") or ""
@@ -509,6 +537,7 @@ def enrich_and_pin():
 
         if patch:
             res = requests.patch(f"{SUPABASE_URL}/rest/v1/events?id=eq.{row['id']}", headers=sb_headers(), json=patch, timeout=15)
+            res.raise_for_status()
             if res.status_code in (200, 204):
                 updated += 1
                 status = "PINNED" if "lat" in patch else ("ALREADY-PINNED" if row.get("lat") is not None else "no-pin")
@@ -517,21 +546,26 @@ def enrich_and_pin():
     print(f"\nENRICH DONE! Updated {updated} events.")
 
 
-if __name__ == "__main__":
+def main():
     print(f"=== MKE Events Daily Run ({TODAY_ISO}) ===")
     quota_hit = False
     try:
         scrape_all_sources()
     except DailyQuotaExhausted:
         quota_hit = True
-        print("\nSTOPPED SCRAPE EARLY: Gemini daily quota exhausted.")
-
-    cleanup_and_deduplicate()
-
-    if quota_hit:
-        print("Skipping enrichment until Gemini daily quota resets at 2:00 AM CST.")
-    else:
+        print("::warning::Daily quota exhausted during scraping. Skipping enrichment.")
+    if not out_of_time():
+        cleanup_and_deduplicate()
+    if not quota_hit and not out_of_time():
         try:
             enrich_and_pin()
         except DailyQuotaExhausted:
-            print("\nSTOPPED ENRICHMENT EARLY: Gemini daily quota exhausted. Progress so far is saved.")
+            quota_hit = True
+            print("::warning::Daily quota exhausted during enrichment.")
+    partial = quota_hit or out_of_time() or any(stats[k] for k in ("errors", "skipped", "deferred"))
+    label = "::warning::PARTIAL" if partial else "FINISHED"
+    print(f"{label} | {time.monotonic() - START:.0f}s | quota={quota_hit} | budget={out_of_time()} | {stats}")
+
+
+if __name__ == "__main__":
+    main()
